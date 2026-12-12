@@ -38,7 +38,7 @@ FAIRIES = [
 SPELL_NAME = "Spectral Fairy"
 SPELL_DESC = ("Bind a spirit of the air to your will and fly it with a far-speaker's rod. "
               "It bursts into flame on whatever it strikes.")
-MAGICKA_COST = 20
+MAGICKA_COST = 0
 
 
 def zstr(s: str) -> bytes:

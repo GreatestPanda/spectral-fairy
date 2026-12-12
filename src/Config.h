@@ -74,6 +74,7 @@ namespace sf
 		std::string campfireForm;                         // optional "Plugin|FormID" overrides
 		std::string cookingSpitForm;
 		bool invertCameraQuat{ false };  // flip if yaw/pitch appear mirrored in game
+		bool showSticks{ true };         // on-screen stick gimbals while flying
 	};
 
 	Config& GetConfig();

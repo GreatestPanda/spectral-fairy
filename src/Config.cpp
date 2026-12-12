@@ -148,5 +148,6 @@ namespace sf
 		c.campfireForm = ReadStr(ini, "SlowBlink", "CampfireForm", c.campfireForm);
 		c.cookingSpitForm = ReadStr(ini, "SlowBlink", "CookingSpitForm", c.cookingSpitForm);
 		c.invertCameraQuat = ReadB(ini, "Camera", "InvertCameraQuat", c.invertCameraQuat);
+		c.showSticks = ReadB(ini, "Camera", "ShowSticks", c.showSticks);
 	}
 }

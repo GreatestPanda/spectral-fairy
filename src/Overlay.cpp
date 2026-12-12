@@ -124,6 +124,35 @@ namespace sf::overlay
 			}
 		}
 
+		// One stick gimbal: a square with centre cross-hairs and a dot where the stick is.
+		void Gimbal(ImDrawList* dl, float cx, float cy, float half, float x, float y, ImU32 dot, float scale)
+		{
+			const ImVec2 a{ cx - half, cy - half }, b{ cx + half, cy + half };
+			dl->AddRectFilled(a, b, kBack, 3.0f * scale);
+			dl->AddRect(a, b, kFrame, 3.0f * scale, 0, std::max(1.0f, 1.2f * scale));
+			const ImU32 faint = IM_COL32(210, 210, 200, 70);
+			dl->AddLine({ cx, cy - half + 3 }, { cx, cy + half - 3 }, faint, 1.0f);
+			dl->AddLine({ cx - half + 3, cy }, { cx + half - 3, cy }, faint, 1.0f);
+			const float px = cx + std::clamp(x, -1.0f, 1.0f) * (half - 5.0f * scale);
+			const float py = cy - std::clamp(y, -1.0f, 1.0f) * (half - 5.0f * scale);
+			dl->AddLine({ cx, cy }, { px, py }, IM_COL32(230, 230, 220, 120), std::max(1.0f, 1.5f * scale));
+			dl->AddCircleFilled({ px, py }, std::max(3.0f, 6.0f * scale), dot);
+			dl->AddCircle({ px, py }, std::max(3.0f, 6.0f * scale), IM_COL32(0, 0, 0, 180), 0, 1.0f);
+		}
+
+		// Mode 2 radio sticks: left = yaw / throttle, right = roll / pitch.
+		void DrawSticks(const Gauge& g, float W, float H)
+		{
+			auto* dl = ImGui::GetForegroundDrawList();
+			const float scale = H / 1080.0f;
+			const float half = 55.0f * scale;
+			const float cy = H * 0.80f;
+			const float gap = 70.0f * scale;
+			const ImU32 dot = kStyles[std::clamp(g.kind, 0, 2)].fillHi;
+			Gimbal(dl, W * 0.5f - gap - half, cy, half, g.yaw, g.throttle * 2.0f - 1.0f, dot, scale);
+			Gimbal(dl, W * 0.5f + gap + half, cy, half, g.roll, g.pitch, dot, scale);
+		}
+
 		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_self, UINT a_sync, UINT a_flags)
 		{
 			Gauge g;
@@ -159,6 +188,8 @@ namespace sf::overlay
 						ImGui_ImplDX11_NewFrame();
 						ImGui::NewFrame();
 						DrawGauge(g, io.DisplaySize.x, io.DisplaySize.y, static_cast<float>(ImGui::GetTime()));
+						if (g.showSticks)
+							DrawSticks(g, io.DisplaySize.x, io.DisplaySize.y);
 						ImGui::Render();
 
 						ID3D11RenderTargetView* oldRtv = nullptr;

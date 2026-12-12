@@ -510,6 +510,11 @@ namespace sf::drone
 			overlay::Gauge gauge{};
 			gauge.visible = true;
 			gauge.health = healthFrac;
+			gauge.showSticks = cfg.showSticks;
+			gauge.roll = static_cast<float>(sticks.roll);
+			gauge.pitch = static_cast<float>(sticks.pitch);
+			gauge.yaw = static_cast<float>(sticks.yaw);
+			gauge.throttle = static_cast<float>(sticks.throttle);
 			gauge.secondsLeft = static_cast<float>(cfg.maxFlightSeconds - g.flightTime);
 			gauge.fraction = static_cast<float>(1.0 - g.flightTime / std::max(1.0, cfg.maxFlightSeconds));
 			gauge.armed = true;

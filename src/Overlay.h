@@ -14,6 +14,11 @@ namespace sf::overlay
 		bool firing{ false };
 		int kind{ 0 };               // 0 fire, 1 ice, 2 lightning (title + colour)
 		float health{ -1.0f };       // fairy health 0..1, or < 0 to hide the health bar
+
+		// Live stick positions for the on-screen gimbals (for people watching).
+		bool showSticks{ true };
+		float roll{ 0 }, pitch{ 0 }, yaw{ 0 };  // -1..1 (pitch +1 = stick forward)
+		float throttle{ 0 };                    // 0..1
 	};
 
 	// a_swapChain: IDXGISwapChain*, a_device: ID3D11Device*. Safe to call once at startup.
