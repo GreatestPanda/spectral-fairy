@@ -33,25 +33,21 @@ cmake --preset release && cmake --build --preset release
 
 ## 2. Install on the Steam Deck
 
-Do this in **Desktop Mode**. Skyrim SE's game folder is
-`~/.local/share/Steam/steamapps/common/Skyrim Special Edition/`.
+Every push to `main` publishes a public **latest** release. On the Deck, in **Desktop Mode**, open **Konsole** and run:
 
-1. **SKSE64.** Get the build that matches your game version from skse.silverlock.org. Copy
-   `skse64_loader.exe` and the `skse64_*.dll` files into the game folder. Rename `SkyrimSELauncher.exe`
-   to `SkyrimSELauncher.exe.bak`, then rename `skse64_loader.exe` to `SkyrimSELauncher.exe`.
-   Gaming Mode will then start Skyrim through SKSE.
-2. **Address Library for SKSE Plugins** (Nexus Mods). Get the version for your game and put it in `Data/SKSE/Plugins/`.
-3. Copy the contents of the `dist/` artifact into `Data/`:
-   ```
-   Data/SpectralFairy.esp
-   Data/SKSE/Plugins/SpectralFairy.dll
-   Data/SKSE/Plugins/SpectralFairy.ini
-   ```
-4. Enable the plugin. Add the line `*SpectralFairy.esp` to
-   `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition/Plugins.txt`.
-   If you use a mod manager, enable it there instead.
+```
+curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-steamdeck.sh | bash
+```
 
-You learn the spell from SlowBlink just outside Riverwood (section 5). To just get it, set `GiveSpellOnLoad = 1`.
+The installer finds Skyrim (internal drive or SD card), installs the mod, enables `SpectralFairy.esp`,
+makes Steam's Play button start SKSE, and tells you if anything is missing. You install two things yourself in a browser:
+
+1. **SKSE64** from skse.silverlock.org: *Current Anniversary Edition build* (for Steam game version 1.6.1170).
+   Copy `skse64_loader.exe` and the `skse64_*.dll` files into the game folder the installer prints.
+2. **Address Library for SKSE Plugins** (Nexus Mods): *All in one (Anniversary Edition)*.
+   Copy the `versionlib-*.bin` files into `Data/SKSE/Plugins/`.
+
+Run the installer again after that, and again whenever you want the newest build. Your INI edits are kept.
 
 ## 3. Connect the radio
 

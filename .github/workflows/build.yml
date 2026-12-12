@@ -6,6 +6,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-2022
@@ -36,3 +39,14 @@ jobs:
         with:
           name: SpectralFairy
           path: dist/
+
+      - name: Publish as the "latest" release (public download for the Steam Deck installer)
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -c "import shutil; shutil.make_archive('SpectralFairy', 'zip', 'dist')"
+          gh release delete latest --yes --cleanup-tag
+          if ($LASTEXITCODE -ne 0) { Write-Host "No previous release to replace" }
+          gh release create latest SpectralFairy.zip --title "Spectral Fairy (latest build)" --notes "Built from ${{ github.sha }}. Install on Steam Deck: see README." --latest
