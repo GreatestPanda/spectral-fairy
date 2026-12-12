@@ -30,6 +30,16 @@ jobs:
       - name: Generate SpectralFairy.esp
         run: python tools/make_esp.py dist/SpectralFairy.esp
 
+      # Keep the compiled libraries (CommonLib, vcpkg packages) between builds so only the mod
+      # itself is recompiled. Saved under a new key each run; restored from the newest match.
+      - name: Restore build cache
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: build-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'vcpkg.json', 'CMakePresets.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'vcpkg.json', 'CMakePresets.json') }}-
+
       - name: Configure
         shell: pwsh
         run: |
