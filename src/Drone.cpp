@@ -236,7 +236,7 @@ namespace sf::drone
 				a_dir = { 0.0f, 0.0f, -1.0f };
 			RE::NiPoint3 dest = a_at - a_dir * 50.0f;  // step back out of the wall / ground
 			dest.z += 20.0f;
-			player->SetPosition(dest);
+			player->SetPosition(dest, true);  // move the character controller too
 			SKSE::log::info("Lightning Fairy teleport to ({:.0f}, {:.0f}, {:.0f})", dest.x, dest.y, dest.z);
 		}
 
@@ -455,7 +455,7 @@ namespace sf::drone
 				const Vec3 f = fm.CameraOrientation().Rotate({ 0, 1, 0 });
 				RE::NiPoint3 at = ToGame(fm.state.pos);
 				at.z -= static_cast<float>(60.0 * cfg.fairyScale);  // actor origin is at its feet
-				body->SetPosition(at);
+				body->SetPosition(at, true);  // keep its collision capsule with it so hits land
 				body->data.angle = { static_cast<float>(std::asin(std::clamp(-f.z, -1.0, 1.0))), 0.0f,
 					static_cast<float>(std::atan2(f.x, f.y)) };
 				const float hp = body->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth);
