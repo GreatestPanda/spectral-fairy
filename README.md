@@ -51,7 +51,7 @@ Do this in **Desktop Mode**. Skyrim SE's game folder is
    `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition/Plugins.txt`.
    If you use a mod manager, enable it there instead.
 
-You learn the spell from SlowBlink outside the Helgen cave (section 5). To just get it, set `GiveSpellOnLoad = 1`.
+You learn the spell from SlowBlink just outside Riverwood (section 5). To just get it, set `GiveSpellOnLoad = 1`.
 
 ## 3. Connect the radio
 
@@ -93,8 +93,8 @@ You can change it with `PayloadSpell` (Plugin|FormID).
 
 ## 5. SlowBlink — where the spell comes from
 
-The first time you walk out of the Helgen escape cave (the end of *Unbound*, where free roam begins),
-a camp appears about **50 ft ahead of the exit, in view of the cave mouth**: a campfire, a cooking spit,
+The first time you walk into the **Riverwood** area (usually coming down the road from Helgen),
+a camp appears **just outside the village, beside the road**: a campfire, a cooking spit,
 and **SlowBlink**, a Khajiit wizard studying the wild fae of these hills. He makes spells in the hope of
 being admitted to the College of Winterhold. Talk to him and he teaches you **Spectral Fairy**.
 
@@ -103,8 +103,9 @@ being admitted to the College of Winterhold. Talk to him and he teaches you **Sp
   voice lines. A custom face needs the Creation Kit (see *Next steps*).
 - His story is shown in a message box when you first talk to him; the generic Khajiit greeting plays too.
 - The camp is placed once and saved with your game. Tweak it in `[SlowBlink]` in the INI
-  (distance, left/right offset if a tree is in the way, robe, campfire/spit overrides).
-- **Already past Helgen?** Open the console and type `coc HelgenKeep01`, then walk out the cave exit.
+  (distance, left/right offset, an exact `PlaceAt` spot, robe, campfire/spit overrides).
+- **Already been to Riverwood?** He still appears: the camp is placed the first time you arrive
+  there *with the mod installed*. Walk out of town and back in if you loaded a save inside it.
   Or set `GiveSpellOnLoad = 1` to skip him.
 
 ## 6. Tuning
@@ -140,7 +141,7 @@ These are the parts most likely to need adjusting on the first test:
 src/FlightModel.*   acro physics (pure C++, unit tested)
 src/Input.*         winmm joystick + XInput fallback
 src/Drone.*         free-camera hook, collision ray casts, proximity fuse, detonation
-src/Encounter.*     SlowBlink: camp placement outside the Helgen cave, teaching the spell
+src/Encounter.*     SlowBlink: camp placement outside Riverwood, teaching the spell
 src/Plugin.cpp      SKSE entry, spell-cast event
 src/Config.*        INI loader
 tools/make_esp.py   generates SpectralFairy.esp (GLOB, MGEF, SPEL, NPC_; ESL-flagged) without the Creation Kit

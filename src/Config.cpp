@@ -132,7 +132,8 @@ namespace sf
 		c.giveSpellOnLoad = ReadB(ini, "Spell", "GiveSpellOnLoad", c.giveSpellOnLoad);
 
 		c.slowBlinkEnabled = ReadB(ini, "SlowBlink", "Enabled", c.slowBlinkEnabled);
-		c.slowBlinkCaveCell = ReadStr(ini, "SlowBlink", "CaveCell", c.slowBlinkCaveCell);
+		c.slowBlinkLocation = ReadStr(ini, "SlowBlink", "Location", c.slowBlinkLocation);
+		c.slowBlinkPlaceAt = ReadStr(ini, "SlowBlink", "PlaceAt", c.slowBlinkPlaceAt);
 		c.slowBlinkDistanceFeet = ReadF(ini, "SlowBlink", "DistanceFeet", c.slowBlinkDistanceFeet);
 		c.slowBlinkSideFeet = ReadF(ini, "SlowBlink", "SideFeet", c.slowBlinkSideFeet);
 		c.slowBlinkRobe = ReadStr(ini, "SlowBlink", "Robe", c.slowBlinkRobe);

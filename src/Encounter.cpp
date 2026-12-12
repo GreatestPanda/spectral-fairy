@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -26,12 +27,12 @@ namespace sf::encounter
 		RE::SpellItem* g_spell{ nullptr };
 		RE::TESNPC* g_npc{ nullptr };
 		RE::TESGlobal* g_placed{ nullptr };
-		std::string g_lastInteriorEDID;
+		bool g_pending{ false };
 
 		constexpr const char* kIntro =
 			"SlowBlink looks up from the fire, tail flicking.\n\n"
-			"\"Ah. Another one crawls out of the mountain alive. Sit, sit - the rabbit is nearly done, "
-			"and SlowBlink has been talking only to the wind for days.\n\n"
+			"\"Ah. A traveler on the Riverwood road, and smelling of smoke and dragonfire. Sit, sit - the "
+			"rabbit is nearly done, and SlowBlink has been talking only to the wind for days.\n\n"
 			"This one studies the wild fae of these hills. Tricky spirits, quick as a thought, they dart "
 			"and dive and burst like embers when they strike. SlowBlink has learned to bind one with a "
 			"far-speaker's rod and see through its eyes.\n\n"
@@ -134,6 +135,23 @@ namespace sf::encounter
 			return ref;
 		}
 
+		bool InTriggerLocation(RE::TESObjectCELL* a_cell)
+		{
+			const auto want = Lower(GetConfig().slowBlinkLocation);
+			for (auto loc = a_cell ? a_cell->GetLocation() : nullptr; loc; loc = loc->parentLoc) {
+				const char* name = loc->GetName();
+				if (name && Lower(name) == want)
+					return true;
+			}
+			return false;
+		}
+
+		// "x,y,z" from the INI (get them in game with: player.getpos x / y / z)
+		bool ParsePoint(const std::string& a_text, RE::NiPoint3& a_out)
+		{
+			return std::sscanf(a_text.c_str(), "%f , %f , %f", &a_out.x, &a_out.y, &a_out.z) == 3;
+		}
+
 		void SetUpCamp()
 		{
 			const auto& cfg = GetConfig();
@@ -144,15 +162,27 @@ namespace sf::encounter
 			if (!cell || !cell->IsExteriorCell())
 				return;
 
-			// The player has just stepped out of the cave and is facing away from it.
-			const float heading = player->GetAngleZ();
-			const RE::NiPoint3 fwd{ std::sin(heading), std::cos(heading), 0.0f };
-			const RE::NiPoint3 right{ fwd.y, -fwd.x, 0.0f };
+			// Default: just ahead of where the player walks into the Riverwood area, off to the side of
+			// the road. PlaceAt in the INI pins an exact spot instead.
 			const auto origin = player->GetPosition();
+			const float playerHeading = player->GetAngleZ();
+			const RE::NiPoint3 pfwd{ std::sin(playerHeading), std::cos(playerHeading), 0.0f };
+			const RE::NiPoint3 pright{ pfwd.y, -pfwd.x, 0.0f };
 
-			RE::NiPoint3 fire = origin + fwd * static_cast<float>(cfg.slowBlinkDistanceFeet * kUnitsPerFoot) +
-			                    right * static_cast<float>(cfg.slowBlinkSideFeet * kUnitsPerFoot);
-			fire.z = GroundZ(fire, origin.z);
+			RE::NiPoint3 fire{};
+			if (!ParsePoint(cfg.slowBlinkPlaceAt, fire)) {
+				fire = origin + pfwd * static_cast<float>(cfg.slowBlinkDistanceFeet * kUnitsPerFoot) +
+				       pright * static_cast<float>(cfg.slowBlinkSideFeet * kUnitsPerFoot);
+			}
+			fire.z = GroundZ(fire, fire.z == 0.0f ? origin.z : fire.z);
+
+			// "heading" = direction from the camp towards the player; SlowBlink sits facing them.
+			RE::NiPoint3 toPlayer = origin - fire;
+			toPlayer.z = 0.0f;
+			if (toPlayer.Unitize() < 1.0f)
+				toPlayer = pfwd * -1.0f;
+			const float heading = std::atan2(-toPlayer.x, -toPlayer.y);  // camp "forward" = away from player
+			const RE::NiPoint3 fwd{ std::sin(heading), std::cos(heading), 0.0f };
 
 			auto campfire = ResolveProp(cfg.campfireForm, []() {
 				auto f = FindByModel<RE::TESObjectSTAT>({ "campfire", "burning" });
@@ -163,7 +193,7 @@ namespace sf::encounter
 			Place(campfire, fire, 0.0f);
 			auto spitRef = Place(spit, fire, heading);
 
-			// SlowBlink sits on the far side of the fire, facing the cave so he sees who comes out.
+			// SlowBlink sits on the far side of the fire, facing the road so he sees who comes along.
 			RE::NiPoint3 seat = fire + fwd * 90.0f;
 			seat.z = GroundZ(seat, fire.z);
 			const float faceCave = heading + 3.14159265f;
@@ -211,20 +241,16 @@ namespace sf::encounter
 				if (!cell)
 					return RE::BSEventNotifyControl::kContinue;
 
-				if (!cell->IsExteriorCell()) {
-					const char* edid = cell->GetFormEditorID();
-					g_lastInteriorEDID = edid ? edid : "";
-				} else if (!g_lastInteriorEDID.empty() &&
-						   Lower(g_lastInteriorEDID) == Lower(GetConfig().slowBlinkCaveCell) && g_placed &&
-						   g_placed->value == 0.0f && GetConfig().slowBlinkEnabled) {
-					g_lastInteriorEDID.clear();
-					// Wait until the player is standing outside, then build the camp.
+				if (!g_pending && cell->IsExteriorCell() && GetConfig().slowBlinkEnabled && g_placed &&
+					g_placed->value == 0.0f && InTriggerLocation(cell)) {
+					g_pending = true;
 					std::thread([]() {
 						std::this_thread::sleep_for(1500ms);
-						SKSE::GetTaskInterface()->AddTask([]() { SetUpCamp(); });
+						SKSE::GetTaskInterface()->AddTask([]() {
+							SetUpCamp();
+							g_pending = false;
+						});
 					}).detach();
-				} else {
-					g_lastInteriorEDID.clear();
 				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
@@ -271,6 +297,6 @@ namespace sf::encounter
 		if (auto player = RE::PlayerCharacter::GetSingleton())
 			player->AsBGSActorCellEventSource()->AddEventSink(&cellSink);
 		RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink<RE::TESActivateEvent>(&activateSink);
-		SKSE::log::info("SlowBlink waits outside {}", GetConfig().slowBlinkCaveCell);
+		SKSE::log::info("SlowBlink waits outside {}", GetConfig().slowBlinkLocation);
 	}
 }

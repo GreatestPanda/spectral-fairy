@@ -55,9 +55,10 @@ namespace sf
 
 		// --- SlowBlink encounter ---
 		bool slowBlinkEnabled{ true };
-		std::string slowBlinkCaveCell{ "HelgenKeep01" };  // interior you leave to start free roam
-		double slowBlinkDistanceFeet{ 50.0 };
-		double slowBlinkSideFeet{ 0.0 };                  // + = to the right of the cave exit
+		std::string slowBlinkLocation{ "Riverwood" };      // camp appears on first arrival here
+		double slowBlinkDistanceFeet{ 60.0 };
+		double slowBlinkSideFeet{ 35.0 };                  // + = right of the road, - = left
+		std::string slowBlinkPlaceAt;                      // optional exact "x,y,z"
 		std::string slowBlinkRobe{ "Apprentice Robes" };  // vanilla item name, empty = template clothes
 		std::string campfireForm;                         // optional "Plugin|FormID" overrides
 		std::string cookingSpitForm;

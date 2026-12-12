@@ -1,5 +1,5 @@
 #pragma once
-// SlowBlink: a Khajiit wizard camped ~50 ft outside the Helgen escape cave.
+// SlowBlink: a Khajiit wizard camped just outside Riverwood.
 // He studies the wild fae and teaches the player Spectral Fairy.
 
 namespace RE
