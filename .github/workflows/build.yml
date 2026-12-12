@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# One build at a time, so two pushes never race to publish the release.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-2022
@@ -47,6 +52,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -c "import shutil; shutil.make_archive('SpectralFairy', 'zip', 'dist')"
-          gh release delete latest --yes --cleanup-tag
-          if ($LASTEXITCODE -ne 0) { Write-Host "No previous release to replace" }
-          gh release create latest SpectralFairy.zip --title "Spectral Fairy (latest build)" --notes "Built from ${{ github.sha }}. Install on Steam Deck: see README." --latest
+          gh release view latest *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload latest SpectralFairy.zip --clobber
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            gh release edit latest --notes "Built from ${{ github.sha }}. Install on Steam Deck: see README."
+          } else {
+            gh release create latest SpectralFairy.zip --title "Spectral Fairy (latest build)" --notes "Built from ${{ github.sha }}. Install on Steam Deck: see README." --latest
+          }
