@@ -103,6 +103,7 @@ namespace sf
 		c.arm = ReadSwitch(ini, "ArmSwitch");
 		c.detonate = ReadSwitch(ini, "DetonateSwitch");
 		c.abort = ReadSwitch(ini, "AbortSwitch");
+		c.fire = ReadSwitch(ini, "FireSwitch");
 
 		auto& f = c.flight;
 		f.roll = ReadRates(ini, "Roll", f.roll);
@@ -129,6 +130,9 @@ namespace sf
 		c.launchHeightMeters = ReadF(ini, "Spell", "LaunchHeightMeters", c.launchHeightMeters);
 		c.launchForwardMeters = ReadF(ini, "Spell", "LaunchForwardMeters", c.launchForwardMeters);
 		c.payloadSpell = ReadStr(ini, "Spell", "PayloadSpell", c.payloadSpell);
+		c.explosionDamage = ReadF(ini, "Spell", "ExplosionDamage", c.explosionDamage);
+		c.iceSpell = ReadStr(ini, "Spell", "IceSpell", c.iceSpell);
+		c.fireRate = ReadF(ini, "Spell", "FireRate", c.fireRate);
 		c.giveSpellOnLoad = ReadB(ini, "Spell", "GiveSpellOnLoad", c.giveSpellOnLoad);
 
 		c.slowBlinkEnabled = ReadB(ini, "SlowBlink", "Enabled", c.slowBlinkEnabled);

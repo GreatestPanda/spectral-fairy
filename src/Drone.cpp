@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "FlightModel.h"
 #include "Input.h"
+#include "Overlay.h"
 
 #include <RE/Skyrim.h>
 #include <SKSE/SKSE.h>
@@ -38,9 +39,12 @@ namespace sf::drone
 			clock::time_point lastTick{};
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
+			RE::ObjectRefHandle shooter{};  // invisible marker the ice spikes are cast from
+			double fireCooldown{ 0 };
 		} g;
 
 		RE::SpellItem* g_payload{ nullptr };
+		RE::SpellItem* g_ice{ nullptr };
 
 		RE::NiPoint3 ToGame(const Vec3& m)
 		{
@@ -160,7 +164,8 @@ namespace sf::drone
 			marker->data.angle.z = std::atan2(a_dir.x, a_dir.y);  // clockwise from north
 
 			if (auto caster = marker->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
-				caster->CastSpellImmediate(g_payload, false, nullptr, 1.0f, false, 0.0f, player);
+				caster->CastSpellImmediate(g_payload, false, nullptr, 1.0f, false,
+					static_cast<float>(GetConfig().explosionDamage), player);
 			} else {
 				SKSE::log::warn("Marker has no magic caster; payload not cast");
 			}
@@ -184,13 +189,39 @@ namespace sf::drone
 			if (g.phase != Phase::kFlying)
 				return;
 			g.phase = Phase::kEnding;
+			overlay::SetGauge({});
 			SKSE::GetTaskInterface()->AddTask([a_explode, a_at, a_dir]() {
+				if (auto s = g.shooter.get()) {
+					s->Disable();
+					s->SetDelete(true);
+				}
+				g.shooter = {};
 				auto cam = RE::PlayerCamera::GetSingleton();
 				if (cam && cam->IsInFreeCameraMode())
 					cam->ToggleFreeCameraMode(false);
 				g.phase = Phase::kIdle;
 				if (a_explode)
 					Detonate(a_at, a_dir);
+			});
+		}
+
+		// Casts one ice spike from just in front of the fairy, along the camera's line of sight.
+		void FireIce()
+		{
+			if (!g_ice)
+				return;
+			const Vec3 fwd = g.fm.CameraOrientation().Rotate({ 0, 1, 0 });
+			RE::NiPoint3 dir{ static_cast<float>(fwd.x), static_cast<float>(fwd.y), static_cast<float>(fwd.z) };
+			const RE::NiPoint3 from = ToGame(g.fm.state.pos) + dir * 60.0f;
+			SKSE::GetTaskInterface()->AddTask([from, dir]() {
+				auto player = RE::PlayerCharacter::GetSingleton();
+				auto ref = g.shooter.get();
+				if (!player || !ref || !g_ice)
+					return;
+				ref->SetPosition(from);
+				ref->data.angle = { std::asin(std::clamp(-dir.z, -1.0f, 1.0f)), 0.0f, std::atan2(dir.x, dir.y) };
+				if (auto caster = ref->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant))
+					caster->CastSpellImmediate(g_ice, false, nullptr, 1.0f, false, 0.0f, player);
 			});
 		}
 
@@ -214,7 +245,7 @@ namespace sf::drone
 			input::Poll({ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback }, in);
 
 			Sticks sticks{};
-			bool detonate = false, abort = false, armSwitch = false;
+			bool detonate = false, abort = false, armSwitch = false, fire = false;
 			const bool usesArmSwitch = cfg.arm.kind != SwitchSource::Kind::kNone && !in.isGamepad;
 
 			if (in.connected) {
@@ -229,6 +260,7 @@ namespace sf::drone
 					detonate = ReadSwitch(in, cfg.detonate);
 					abort = ReadSwitch(in, cfg.abort);
 					armSwitch = ReadSwitch(in, cfg.arm);
+					fire = ReadSwitch(in, cfg.fire);
 				}
 			}
 
@@ -283,6 +315,12 @@ namespace sf::drone
 			const RE::NiPoint3 after = ToGame(fm.state.pos);
 			RE::NiPoint3 velDir = after - before;
 
+			g.fireCooldown -= a_dt;
+			if (fire && g.armedOnce && g.fireCooldown <= 0.0) {
+				FireIce();
+				g.fireCooldown = 1.0 / std::max(0.5, cfg.fireRate);
+			}
+
 			if (detonate) {
 				const auto fwd = fm.state.q.Rotate({ 0, 1, 0 });
 				EndFlight(true, after, velDir.Length() > 0.5f ? velDir : ToGame(fwd));
@@ -311,11 +349,19 @@ namespace sf::drone
 				EndFlight(false);
 				return;
 			}
-			if ((fm.state.pos - g.originM).Length() > cfg.maxRangeMeters) {
+			if (cfg.maxRangeMeters > 0 && (fm.state.pos - g.originM).Length() > cfg.maxRangeMeters) {
 				Notify("The fairy drifted beyond your reach");
 				EndFlight(false);
 				return;
 			}
+
+			overlay::Gauge gauge{};
+			gauge.visible = true;
+			gauge.secondsLeft = static_cast<float>(cfg.maxFlightSeconds - g.flightTime);
+			gauge.fraction = static_cast<float>(1.0 - g.flightTime / std::max(1.0, cfg.maxFlightSeconds));
+			gauge.armed = fm.armed;
+			gauge.firing = fire && g.armedOnce;
+			overlay::SetGauge(gauge);
 
 			UpdateCameraPose();
 		}
@@ -362,6 +408,12 @@ namespace sf::drone
 			g.armSwitchPrev = false;
 			g.lastTick = clock::now();
 			UpdateCameraPose();
+
+			g.fireCooldown = 0;
+			if (auto markerBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kXMarker)) {
+				if (auto shooter = player->PlaceObjectAtMe(markerBase, false))
+					g.shooter = shooter->GetHandle();
+			}
 
 			g.phase = Phase::kFlying;
 			SKSE::log::info("Entering drone camera");
@@ -429,11 +481,18 @@ namespace sf::drone
 	{
 		FreeCameraHooks::Install();
 		SKSE::log::info("Free camera hooks installed");
+		if (auto window = RE::BSGraphics::Renderer::GetCurrentRenderWindow(); window && window->swapChain) {
+			overlay::Install(window->swapChain, RE::BSGraphics::Renderer::GetDevice());
+			SKSE::log::info("Flight gauge overlay installed");
+		} else {
+			SKSE::log::warn("No swap chain yet; flight gauge disabled");
+		}
 		for (const auto& j : input::ListJoysticks())
 			SKSE::log::info("Controller {}", j);
 	}
 
 	void SetPayload(RE::SpellItem* a_spell) { g_payload = a_spell; }
+	void SetIceSpell(RE::SpellItem* a_spell) { g_ice = a_spell; }
 
 	void RequestLaunch()
 	{

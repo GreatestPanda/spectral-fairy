@@ -28,7 +28,7 @@ ETYP_EITHER_HAND = 0x00013F44  # Skyrim.esm EitherHand equip slot
 SPELL_NAME = "Spectral Fairy"
 SPELL_DESC = ("Bind a spirit of the air to your will and fly it with a far-speaker's rod. "
               "It bursts into flame on whatever it strikes.")
-MAGICKA_COST = 80
+MAGICKA_COST = 20
 
 
 def zstr(s: str) -> bytes:

@@ -94,6 +94,10 @@ namespace
 				if (!payloadSpell)
 					SKSE::log::error("PayloadSpell '{}' not found - impacts will not explode", payload);
 				sf::drone::SetPayload(payloadSpell);
+				auto iceSpell = ParseSpell(sf::GetConfig().iceSpell);
+				if (!iceSpell)
+					SKSE::log::error("IceSpell '{}' not found - the fairy cannot shoot", sf::GetConfig().iceSpell);
+				sf::drone::SetIceSpell(iceSpell);
 
 				sf::drone::InstallHooks();
 				if (sf::GetConfig().slowBlinkEnabled)

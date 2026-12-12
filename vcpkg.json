@@ -5,6 +5,10 @@
   "dependencies": [
     "directxmath",
     "directxtk",
+    {
+      "name": "imgui",
+      "features": [ "dx11-binding" ]
+    },
     "rapidcsv",
     {
       "name": "spdlog",

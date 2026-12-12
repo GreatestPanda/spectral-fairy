@@ -1,0 +1,180 @@
+#include "Overlay.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <mutex>
+
+namespace sf::overlay
+{
+	namespace
+	{
+		using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+
+		PresentFn g_origPresent{ nullptr };
+		ID3D11Device* g_device{ nullptr };
+		ID3D11DeviceContext* g_context{ nullptr };
+		bool g_imguiReady{ false };
+		std::chrono::steady_clock::time_point g_lastFrame{};
+
+		std::mutex g_lock;
+		Gauge g_gauge{};
+
+		// Spectral ice-blue, like a paler magicka bar.
+		constexpr ImU32 kFill = IM_COL32(140, 210, 255, 235);
+		constexpr ImU32 kFillHi = IM_COL32(215, 245, 255, 255);
+		constexpr ImU32 kBack = IM_COL32(0, 0, 0, 150);
+		constexpr ImU32 kFrame = IM_COL32(210, 210, 200, 190);
+		constexpr ImU32 kText = IM_COL32(235, 235, 225, 235);
+		constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 200);
+
+		// Skyrim-style bar: a long hexagon with pointed ends.
+		void BarShape(ImDrawList* dl, float cx, float cy, float halfW, float h, ImU32 col, bool filled, float thickness = 1.0f)
+		{
+			const float t = h * 0.5f;  // tip length
+			ImVec2 pts[6] = {
+				{ cx - halfW, cy }, { cx - halfW + t, cy - h * 0.5f }, { cx + halfW - t, cy - h * 0.5f },
+				{ cx + halfW, cy }, { cx + halfW - t, cy + h * 0.5f }, { cx - halfW + t, cy + h * 0.5f }
+			};
+			if (filled)
+				dl->AddConvexPolyFilled(pts, 6, col);
+			else
+				dl->AddPolyline(pts, 6, col, ImDrawFlags_Closed, thickness);
+		}
+
+		void CenteredText(ImDrawList* dl, ImFont* font, float size, float cx, float y, ImU32 col, const char* text)
+		{
+			const ImVec2 sz = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+			const ImVec2 p{ std::floor(cx - sz.x * 0.5f), std::floor(y) };
+			dl->AddText(font, size, { p.x + 1.5f, p.y + 1.5f }, kShadow, text);
+			dl->AddText(font, size, p, col, text);
+		}
+
+		void DrawGauge(const Gauge& g, float W, float H, float timeSec)
+		{
+			auto* dl = ImGui::GetForegroundDrawList();
+			auto* font = ImGui::GetFont();
+			const float scale = H / 1080.0f;
+
+			// Same place Skyrim shows an enemy's health: centred, just under the compass.
+			const float cx = W * 0.5f;
+			const float cy = H * 0.115f;
+			const float halfW = W * 0.16f;
+			const float barH = std::max(6.0f, 11.0f * scale);
+
+			float pulse = 1.0f;
+			if (g.secondsLeft < 20.0f)
+				pulse = 0.55f + 0.45f * (0.5f + 0.5f * std::sin(timeSec * 6.0f));
+
+			BarShape(dl, cx, cy, halfW, barH, kBack, true);
+			const float frac = std::clamp(g.fraction, 0.0f, 1.0f);
+			if (frac > 0.0f) {
+				const float fillHalf = std::max(barH, halfW * frac);  // drains toward the centre
+				auto a = [&](ImU32 c) {
+					const auto alpha = static_cast<int>(((c >> IM_COL32_A_SHIFT) & 0xFF) * pulse);
+					return (c & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
+				};
+				BarShape(dl, cx, cy, fillHalf - 1.0f, barH - 3.0f * scale, a(kFill), true);
+				dl->AddLine({ cx - fillHalf + barH * 0.5f, cy - barH * 0.25f }, { cx + fillHalf - barH * 0.5f, cy - barH * 0.25f },
+					a(kFillHi), std::max(1.0f, 1.5f * scale));
+			}
+			BarShape(dl, cx, cy, halfW, barH, kFrame, false, std::max(1.0f, 1.2f * scale));
+
+			const float nameSize = std::max(14.0f, 24.0f * scale);
+			CenteredText(dl, font, nameSize, cx, cy - barH * 0.5f - nameSize - 4.0f * scale, kText, "SPECTRAL FAIRY");
+
+			char line[64];
+			const int s = static_cast<int>(std::ceil(std::max(0.0f, g.secondsLeft)));
+			std::snprintf(line, sizeof(line), "%d:%02d%s%s", s / 60, s % 60, g.armed ? "" : "   -   THROTTLE DOWN TO WAKE",
+				g.firing ? "   -   ICE" : "");
+			const float subSize = std::max(12.0f, 18.0f * scale);
+			CenteredText(dl, font, subSize, cx, cy + barH * 0.5f + 5.0f * scale, kText, line);
+		}
+
+		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_self, UINT a_sync, UINT a_flags)
+		{
+			Gauge g;
+			{
+				std::lock_guard lk(g_lock);
+				g = g_gauge;
+			}
+
+			if (g.visible && g_device) {
+				if (!g_imguiReady) {
+					g_device->GetImmediateContext(&g_context);
+					ImGui::CreateContext();
+					ImGui::GetIO().IniFilename = nullptr;
+					ImGui::GetIO().LogFilename = nullptr;
+					g_imguiReady = ImGui_ImplDX11_Init(g_device, g_context);
+				}
+
+				DXGI_SWAP_CHAIN_DESC desc{};
+				ID3D11Texture2D* back = nullptr;
+				if (g_imguiReady && SUCCEEDED(a_self->GetDesc(&desc)) &&
+					SUCCEEDED(a_self->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) {
+					ID3D11RenderTargetView* rtv = nullptr;
+					if (SUCCEEDED(g_device->CreateRenderTargetView(back, nullptr, &rtv))) {
+						const auto now = std::chrono::steady_clock::now();
+						auto& io = ImGui::GetIO();
+						io.DisplaySize = { static_cast<float>(desc.BufferDesc.Width), static_cast<float>(desc.BufferDesc.Height) };
+						const float dt = g_lastFrame.time_since_epoch().count() ?
+						                     std::chrono::duration<float>(now - g_lastFrame).count() :
+						                     1.0f / 60.0f;
+						io.DeltaTime = std::clamp(dt, 1.0f / 1000.0f, 0.25f);
+						g_lastFrame = now;
+
+						ImGui_ImplDX11_NewFrame();
+						ImGui::NewFrame();
+						DrawGauge(g, io.DisplaySize.x, io.DisplaySize.y, static_cast<float>(ImGui::GetTime()));
+						ImGui::Render();
+
+						ID3D11RenderTargetView* oldRtv = nullptr;
+						ID3D11DepthStencilView* oldDsv = nullptr;
+						g_context->OMGetRenderTargets(1, &oldRtv, &oldDsv);
+						g_context->OMSetRenderTargets(1, &rtv, nullptr);
+						ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+						g_context->OMSetRenderTargets(1, &oldRtv, oldDsv);
+						if (oldRtv)
+							oldRtv->Release();
+						if (oldDsv)
+							oldDsv->Release();
+						rtv->Release();
+					}
+					back->Release();
+				}
+			}
+			return g_origPresent(a_self, a_sync, a_flags);
+		}
+	}
+
+	void Install(void* a_swapChain, void* a_device)
+	{
+		if (g_origPresent || !a_swapChain || !a_device)
+			return;
+		g_device = static_cast<ID3D11Device*>(a_device);
+		auto** vtbl = *reinterpret_cast<void***>(a_swapChain);
+		constexpr int kPresent = 8;  // IDXGISwapChain::Present
+		DWORD old = 0;
+		if (VirtualProtect(&vtbl[kPresent], sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+			g_origPresent = reinterpret_cast<PresentFn>(vtbl[kPresent]);
+			vtbl[kPresent] = reinterpret_cast<void*>(&HookedPresent);
+			VirtualProtect(&vtbl[kPresent], sizeof(void*), old, &old);
+		}
+	}
+
+	void SetGauge(const Gauge& a_gauge)
+	{
+		std::lock_guard lk(g_lock);
+		g_gauge = a_gauge;
+	}
+}

@@ -39,18 +39,22 @@ namespace sf
 		SwitchSource arm{};             // none = auto-arm once throttle is low
 		SwitchSource detonate{};
 		SwitchSource abort{};
+		SwitchSource fire{};            // ice spikes while held (radio SD switch)
 
 		// --- Flight ---
 		FlightParams flight{};
 
 		// --- Spell behaviour ---
-		double maxFlightSeconds{ 90.0 };
-		double maxRangeMeters{ 400.0 };
+		double maxFlightSeconds{ 300.0 };
+		double maxRangeMeters{ 0.0 };   // 0 = unlimited
 		double proximityFuseMeters{ 1.2 };
 		double collisionGraceSeconds{ 0.35 };
 		double launchHeightMeters{ 2.2 };
 		double launchForwardMeters{ 1.0 };
 		std::string payloadSpell{ "Skyrim.esm|0x01C789" };  // vanilla Fireball
+		double explosionDamage{ 500.0 };                     // 10x Fire Rune (50)
+		std::string iceSpell{ "Skyrim.esm|0x02B96C" };       // vanilla Ice Spike
+		double fireRate{ 4.0 };                              // ice spikes per second
 		bool giveSpellOnLoad{ true };   // testing: spell given directly (SlowBlink disabled)
 
 		// --- SlowBlink encounter ---

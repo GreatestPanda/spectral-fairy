@@ -1,0 +1,21 @@
+#pragma once
+// On-screen flight gauge, drawn with Dear ImGui on top of the game's D3D11 frame.
+// Styled after Skyrim's enemy health bar under the compass: a thin bar with pointed
+// ends that drains toward the centre, with the name above it. Std-only header.
+
+namespace sf::overlay
+{
+	struct Gauge
+	{
+		bool visible{ false };
+		float fraction{ 1.0f };      // 1 = full flight time left, 0 = empty
+		float secondsLeft{ 0.0f };
+		bool armed{ false };
+		bool firing{ false };
+	};
+
+	// a_swapChain: IDXGISwapChain*, a_device: ID3D11Device*. Safe to call once at startup.
+	void Install(void* a_swapChain, void* a_device);
+	// Called from the game thread whenever the flight state changes (every frame while flying).
+	void SetGauge(const Gauge& a_gauge);
+}
