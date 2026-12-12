@@ -1,0 +1,61 @@
+#pragma once
+// Settings loaded from Data/SKSE/Plugins/SpectralFairy.ini
+// Header is std-only so it can be shared between Windows-API and CommonLib translation units.
+
+#include "FlightModel.h"
+
+#include <string>
+
+namespace sf
+{
+	// Where a switch (arm / detonate / abort) comes from.
+	struct SwitchSource
+	{
+		enum class Kind { kNone, kButton, kAxis } kind{ Kind::kNone };
+		int index{ -1 };
+		bool invert{ false };  // axis: active when LOW instead of high
+	};
+
+	struct AxisMap
+	{
+		int index{ 0 };       // 0=X 1=Y 2=Z 3=R 4=U 5=V (winmm order)
+		bool invert{ false };
+		double deadband{ 0.01 };
+	};
+
+	struct Config
+	{
+		// --- Input ---
+		std::string joystickName{ "EdgeTX,OpenTX,ExpressLRS,ELRS,RadioMaster,Jumper,BetaFPV,TBS" };
+		int joystickIndex{ -1 };        // -1 = pick by name, else winmm id 0..15
+		bool allowGamepadFallback{ true };
+		bool debugInput{ false };
+
+		AxisMap roll{ 0, false };
+		AxisMap pitch{ 1, true };       // most radios report stick-forward as negative Y
+		AxisMap throttle{ 2, false };
+		AxisMap yaw{ 3, false };
+
+		SwitchSource arm{};             // none = auto-arm once throttle is low
+		SwitchSource detonate{};
+		SwitchSource abort{};
+
+		// --- Flight ---
+		FlightParams flight{};
+
+		// --- Spell behaviour ---
+		double maxFlightSeconds{ 90.0 };
+		double maxRangeMeters{ 400.0 };
+		double proximityFuseMeters{ 1.2 };
+		double collisionGraceSeconds{ 0.35 };
+		double launchHeightMeters{ 2.2 };
+		double launchForwardMeters{ 1.0 };
+		std::string payloadSpell{ "Skyrim.esm|0x01C789" };  // vanilla Fireball
+		bool giveSpellOnLoad{ true };
+		bool invertCameraQuat{ false };  // flip if yaw/pitch appear mirrored in game
+	};
+
+	Config& GetConfig();
+	// Loads the INI at the given path. Missing keys keep their defaults.
+	void LoadConfig(const std::string& iniPath);
+}

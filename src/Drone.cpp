@@ -1,0 +1,433 @@
+#include "Drone.h"
+
+#include "Config.h"
+#include "FlightModel.h"
+#include "Input.h"
+
+#include <RE/Skyrim.h>
+#include <SKSE/SKSE.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <format>
+#include <thread>
+
+namespace sf::drone
+{
+	namespace
+	{
+		using clock = std::chrono::steady_clock;
+
+		constexpr double kUnitsPerMeter = 70.0;  // 1 Skyrim unit ~= 1.43 cm
+		constexpr std::uint32_t kPadRB = 0x0200;  // XInput right shoulder
+		constexpr std::uint32_t kPadLB = 0x0100;  // XInput left shoulder
+		constexpr RE::FormID kXMarker = 0x0000003B;
+
+		enum class Phase { kIdle, kFlying, kEnding };
+
+		struct Context
+		{
+			Phase phase{ Phase::kIdle };
+			FlightModel fm{};
+			Vec3 originM{};
+			double flightTime{ 0 };
+			double debugTimer{ 0 };
+			bool armedOnce{ false };
+			bool armSwitchPrev{ false };
+			clock::time_point lastTick{};
+			RE::NiQuaternion camQ{};
+			RE::NiPoint3 camPos{};
+		} g;
+
+		RE::SpellItem* g_payload{ nullptr };
+
+		RE::NiPoint3 ToGame(const Vec3& m)
+		{
+			return { static_cast<float>(m.x * kUnitsPerMeter), static_cast<float>(m.y * kUnitsPerMeter),
+				static_cast<float>(m.z * kUnitsPerMeter) };
+		}
+
+		Vec3 ToMeters(const RE::NiPoint3& p)
+		{
+			return { p.x / kUnitsPerMeter, p.y / kUnitsPerMeter, p.z / kUnitsPerMeter };
+		}
+
+		void Notify(const std::string& msg)
+		{
+			RE::DebugNotification(msg.c_str());
+			SKSE::log::info("{}", msg);
+		}
+
+		double ReadAxis(const input::RawState& s, const AxisMap& m, bool deadband = true)
+		{
+			if (m.index < 0 || m.index > 5)
+				return 0.0;
+			double v = s.axes[m.index];
+			if (m.invert)
+				v = -v;
+			if (deadband && std::fabs(v) < m.deadband)
+				v = 0.0;
+			return v;
+		}
+
+		bool ReadSwitch(const input::RawState& s, const SwitchSource& sw)
+		{
+			switch (sw.kind) {
+			case SwitchSource::Kind::kButton:
+				return sw.index >= 0 && sw.index < 32 && ((s.buttons >> sw.index) & 1u);
+			case SwitchSource::Kind::kAxis:
+				if (sw.index < 0 || sw.index > 5)
+					return false;
+				return sw.invert ? s.axes[sw.index] < -0.5 : s.axes[sw.index] > 0.5;
+			default:
+				return false;
+			}
+		}
+
+		// Havok ray cast between two points in game units. Returns the hit point.
+		bool Raycast(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit)
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			auto cell = player ? player->GetParentCell() : nullptr;
+			auto world = cell ? cell->GetbhkWorld() : nullptr;
+			if (!world)
+				return false;
+
+			const float s = RE::bhkWorld::GetWorldScale();
+			RE::bhkPickData pick{};
+			pick.rayInput.from = RE::hkVector4(a_from.x * s, a_from.y * s, a_from.z * s, 0.0f);
+			pick.rayInput.to = RE::hkVector4(a_to.x * s, a_to.y * s, a_to.z * s, 0.0f);
+			pick.rayInput.filterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+
+			if (!world->PickObject(pick) && !pick.rayOutput.HasHit())
+				return false;
+			if (!pick.rayOutput.HasHit())
+				return false;
+
+			const float f = std::clamp(pick.rayOutput.hitFraction, 0.0f, 1.0f);
+			a_hit = a_from + (a_to - a_from) * f;
+			return true;
+		}
+
+		// Nearest living non-player actor within the fuse radius of the drone.
+		bool ProximityFuse(const RE::NiPoint3& a_drone, RE::NiPoint3& a_target)
+		{
+			const auto& cfg = GetConfig();
+			if (cfg.proximityFuseMeters <= 0)
+				return false;
+			auto lists = RE::ProcessLists::GetSingleton();
+			auto player = RE::PlayerCharacter::GetSingleton();
+			if (!lists || !player)
+				return false;
+
+			const float fuse = static_cast<float>(cfg.proximityFuseMeters * kUnitsPerMeter);
+			for (auto& handle : lists->highActorHandles) {
+				auto actor = handle.get();
+				if (!actor || actor.get() == player || actor->IsDead())
+					continue;
+				auto center = actor->GetPosition();
+				center.z += 60.0f;  // roughly chest height
+				if (center.GetDistance(a_drone) < fuse) {
+					a_target = center;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		void Detonate(RE::NiPoint3 a_at, RE::NiPoint3 a_dir)
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			auto markerBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kXMarker);
+			if (!player || !markerBase || !g_payload) {
+				SKSE::log::warn("Detonate skipped (player={}, marker={}, payload={})", player != nullptr,
+					markerBase != nullptr, g_payload != nullptr);
+				return;
+			}
+
+			if (a_dir.Unitize() < 1e-3f)
+				a_dir = { 0.0f, 0.0f, -1.0f };
+
+			auto marker = player->PlaceObjectAtMe(markerBase, false);
+			if (!marker)
+				return;
+
+			// Sit just short of the impact point, facing it, and cast the payload from there.
+			marker->SetPosition(a_at - a_dir * 40.0f);
+			marker->data.angle.x = std::asin(std::clamp(-a_dir.z, -1.0f, 1.0f));  // +x = pitch down
+			marker->data.angle.y = 0.0f;
+			marker->data.angle.z = std::atan2(a_dir.x, a_dir.y);  // clockwise from north
+
+			if (auto caster = marker->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
+				caster->CastSpellImmediate(g_payload, false, nullptr, 1.0f, false, 0.0f, player);
+			} else {
+				SKSE::log::warn("Marker has no magic caster; payload not cast");
+			}
+
+			// Clean the marker up once the projectile is long gone.
+			const auto handle = marker->GetHandle();
+			std::thread([handle]() {
+				std::this_thread::sleep_for(std::chrono::seconds(10));
+				SKSE::GetTaskInterface()->AddTask([handle]() {
+					if (auto ref = handle.get()) {
+						ref->Disable();
+						ref->SetDelete(true);
+					}
+				});
+			}).detach();
+		}
+
+		// Leaves drone mode on the next main-thread task (never toggle the camera from inside its update).
+		void EndFlight(bool a_explode, RE::NiPoint3 a_at = {}, RE::NiPoint3 a_dir = {})
+		{
+			if (g.phase != Phase::kFlying)
+				return;
+			g.phase = Phase::kEnding;
+			SKSE::GetTaskInterface()->AddTask([a_explode, a_at, a_dir]() {
+				auto cam = RE::PlayerCamera::GetSingleton();
+				if (cam && cam->IsInFreeCameraMode())
+					cam->ToggleFreeCameraMode(false);
+				g.phase = Phase::kIdle;
+				if (a_explode)
+					Detonate(a_at, a_dir);
+			});
+		}
+
+		void UpdateCameraPose()
+		{
+			Quat q = g.fm.CameraOrientation();
+			if (GetConfig().invertCameraQuat)
+				q = q.Conjugate();
+			g.camQ.w = static_cast<float>(q.w);
+			g.camQ.x = static_cast<float>(q.x);
+			g.camQ.y = static_cast<float>(q.y);
+			g.camQ.z = static_cast<float>(q.z);
+			g.camPos = ToGame(g.fm.state.pos);
+		}
+
+		void Tick(double a_dt)
+		{
+			const auto& cfg = GetConfig();
+
+			input::RawState in{};
+			input::Poll({ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback }, in);
+
+			Sticks sticks{};
+			bool detonate = false, abort = false, armSwitch = false;
+			const bool usesArmSwitch = cfg.arm.kind != SwitchSource::Kind::kNone && !in.isGamepad;
+
+			if (in.connected) {
+				sticks.roll = ReadAxis(in, cfg.roll);
+				sticks.pitch = ReadAxis(in, cfg.pitch);
+				sticks.yaw = ReadAxis(in, cfg.yaw);
+				sticks.throttle = std::clamp((ReadAxis(in, cfg.throttle, false) + 1.0) * 0.5, 0.0, 1.0);
+				if (in.isGamepad) {
+					detonate = (in.buttons & kPadRB) != 0;
+					abort = (in.buttons & kPadLB) != 0;
+				} else {
+					detonate = ReadSwitch(in, cfg.detonate);
+					abort = ReadSwitch(in, cfg.abort);
+					armSwitch = ReadSwitch(in, cfg.arm);
+				}
+			}
+
+			if (cfg.debugInput) {
+				g.debugTimer += a_dt;
+				if (g.debugTimer > 1.0) {
+					g.debugTimer = 0;
+					Notify(std::format("{} X{:+.2f} Y{:+.2f} Z{:+.2f} R{:+.2f} U{:+.2f} V{:+.2f} btn{:08X}",
+						in.connected ? in.deviceName : "NO INPUT", in.axes[0], in.axes[1], in.axes[2], in.axes[3],
+						in.axes[4], in.axes[5], in.buttons));
+				}
+			}
+
+			// --- arming ---
+			const bool throttleLow = sticks.throttle < 0.05;
+			auto& fm = g.fm;
+			if (!usesArmSwitch) {
+				if (!fm.armed && in.connected && throttleLow) {
+					fm.armed = true;
+					if (!g.armedOnce)
+						Notify("Spectral Fairy armed");
+				}
+			} else {
+				if (armSwitch && !g.armSwitchPrev) {
+					if (throttleLow) {
+						fm.armed = true;
+						Notify("Spectral Fairy armed");
+					} else {
+						Notify("Lower throttle, then flip the arm switch");
+					}
+				}
+				if (!armSwitch && fm.armed) {
+					fm.armed = false;
+					Notify("Disarmed");
+				}
+			}
+			g.armSwitchPrev = armSwitch;
+			g.armedOnce = g.armedOnce || fm.armed;
+
+			if (abort) {
+				Notify("The fairy fades away");
+				EndFlight(false);
+				return;
+			}
+
+			// --- physics --- (the fairy hovers in place, spectrally, until first armed)
+			const RE::NiPoint3 before = ToGame(fm.state.pos);
+			if (g.armedOnce) {
+				fm.Step(sticks, a_dt);
+				g.flightTime += a_dt;
+			}
+			const RE::NiPoint3 after = ToGame(fm.state.pos);
+			RE::NiPoint3 velDir = after - before;
+
+			if (detonate) {
+				const auto fwd = fm.state.q.Rotate({ 0, 1, 0 });
+				EndFlight(true, after, velDir.Length() > 0.5f ? velDir : ToGame(fwd));
+				return;
+			}
+
+			if (g.flightTime > cfg.collisionGraceSeconds) {
+				// Sweep a little ahead so fast passes through thin geometry still register.
+				RE::NiPoint3 ahead = velDir;
+				if (ahead.Unitize() > 0.0f) {
+					RE::NiPoint3 hit{};
+					if (Raycast(before, after + ahead * 10.0f, hit)) {
+						EndFlight(true, hit, velDir);
+						return;
+					}
+				}
+				RE::NiPoint3 target{};
+				if (ProximityFuse(after, target)) {
+					EndFlight(true, target, target - after);
+					return;
+				}
+			}
+
+			if (g.flightTime > cfg.maxFlightSeconds) {
+				Notify("Your magicka can no longer hold the fairy");
+				EndFlight(false);
+				return;
+			}
+			if ((fm.state.pos - g.originM).Length() > cfg.maxRangeMeters) {
+				Notify("The fairy drifted beyond your reach");
+				EndFlight(false);
+				return;
+			}
+
+			UpdateCameraPose();
+		}
+
+		void Launch()
+		{
+			if (g.phase != Phase::kIdle)
+				return;
+			auto player = RE::PlayerCharacter::GetSingleton();
+			auto cam = RE::PlayerCamera::GetSingleton();
+			if (!player || !cam)
+				return;
+			if (cam->IsInFreeCameraMode()) {
+				Notify("Leave free camera (tfc) before summoning the fairy");
+				return;
+			}
+
+			const auto& cfg = GetConfig();
+			const float yaw = player->GetAngleZ();  // Skyrim heading: clockwise from north (+Y)
+			const RE::NiPoint3 fwd{ std::sin(yaw), std::cos(yaw), 0.0f };
+			const RE::NiPoint3 start = player->GetPosition() + fwd * static_cast<float>(cfg.launchForwardMeters * kUnitsPerMeter) +
+			                           RE::NiPoint3{ 0.0f, 0.0f, static_cast<float>(cfg.launchHeightMeters * kUnitsPerMeter) };
+
+			g.fm.params = cfg.flight;
+			g.fm.Reset(ToMeters(start), -static_cast<double>(yaw));  // right-handed yaw = -heading
+			g.originM = g.fm.state.pos;
+			g.flightTime = 0;
+			g.debugTimer = 0;
+			g.armedOnce = false;
+			g.armSwitchPrev = false;
+			g.lastTick = clock::now();
+			UpdateCameraPose();
+
+			g.phase = Phase::kFlying;
+			cam->ToggleFreeCameraMode(false);
+
+			input::RawState probe{};
+			input::Poll({ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback }, probe);
+			if (!probe.connected)
+				Notify("Spectral Fairy: no radio or gamepad found (see SpectralFairy.log)");
+			else
+				Notify(std::format("Spectral Fairy summoned ({}). Throttle down to arm.", probe.deviceName));
+		}
+
+		struct FreeCameraHooks
+		{
+			static void Update(RE::FreeCameraState* a_this, RE::BSTSmartPointer<RE::TESCameraState>& a_next)
+			{
+				if (g.phase == Phase::kIdle) {
+					_Update(a_this, a_next);
+					return;
+				}
+				if (g.phase == Phase::kEnding)
+					return;
+
+				const auto now = clock::now();
+				double dt = std::chrono::duration<double>(now - g.lastTick).count();
+				g.lastTick = now;
+				if (dt > 0.1)
+					dt = 1.0 / 60.0;  // coming back from a pause/menu: don't jump
+
+				if (auto ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused())
+					return;
+				Tick(dt);
+			}
+
+			static void GetRotation(RE::FreeCameraState* a_this, RE::NiQuaternion& a_rot)
+			{
+				if (g.phase == Phase::kIdle) {
+					_GetRotation(a_this, a_rot);
+					return;
+				}
+				a_rot = g.camQ;
+			}
+
+			static void GetTranslation(RE::FreeCameraState* a_this, RE::NiPoint3& a_pos)
+			{
+				if (g.phase == Phase::kIdle) {
+					_GetTranslation(a_this, a_pos);
+					return;
+				}
+				a_pos = g.camPos;
+			}
+
+			static inline REL::Relocation<decltype(Update)> _Update;
+			static inline REL::Relocation<decltype(GetRotation)> _GetRotation;
+			static inline REL::Relocation<decltype(GetTranslation)> _GetTranslation;
+
+			static void Install()
+			{
+				REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_FreeCameraState[0] };
+				_Update = vtbl.write_vfunc(0x3, Update);
+				_GetRotation = vtbl.write_vfunc(0x4, GetRotation);
+				_GetTranslation = vtbl.write_vfunc(0x5, GetTranslation);
+			}
+		};
+	}
+
+	void InstallHooks()
+	{
+		FreeCameraHooks::Install();
+		SKSE::log::info("Free camera hooks installed");
+		for (const auto& j : input::ListJoysticks())
+			SKSE::log::info("Joystick {}", j);
+	}
+
+	void SetPayload(RE::SpellItem* a_spell) { g_payload = a_spell; }
+
+	void RequestLaunch()
+	{
+		SKSE::GetTaskInterface()->AddTask([]() { Launch(); });
+	}
+
+	bool IsActive() { return g.phase != Phase::kIdle; }
+}

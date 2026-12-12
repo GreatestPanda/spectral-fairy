@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "spectral-fairy",
+  "version-semver": "1.0.0",
+  "dependencies": [
+    "fmt",
+    "spdlog",
+    "rapidcsv"
+  ],
+  "builtin-baseline": "db20020a4860fff83f4345c0f67f24eba553b7d7"
+}
