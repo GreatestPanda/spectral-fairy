@@ -106,7 +106,7 @@ namespace sf::overlay
 
 			char line[64];
 			const int s = static_cast<int>(std::ceil(std::max(0.0f, g.secondsLeft)));
-			std::snprintf(line, sizeof(line), "%d:%02d%s%s", s / 60, s % 60, g.armed ? "" : "   -   THROTTLE DOWN TO WAKE",
+			std::snprintf(line, sizeof(line), "%d:%02d%s%s", s / 60, s % 60, "",
 				g.firing ? "   -   ICE" : "");
 			const float subSize = std::max(12.0f, 18.0f * scale);
 			CenteredText(dl, font, subSize, cx, cy + barH * 0.5f + 5.0f * scale, kText, line);

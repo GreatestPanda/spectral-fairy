@@ -37,6 +37,9 @@ namespace sf::drone
 			double debugTimer{ 0 };
 			bool armedOnce{ false };
 			bool armSwitchPrev{ false };
+			RE::BSTSmartPointer<RE::TESCameraState> prevCamState{};
+			int ticks{ 0 };
+			double logTimer{ 0 };
 			clock::time_point lastTick{};
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
@@ -226,6 +229,38 @@ namespace sf::drone
 			}).detach();
 		}
 
+		bool InFreeCamera(RE::PlayerCamera* a_cam)
+		{
+			return a_cam && a_cam->IsCurrentState(RE::CameraStates::kFree, RE::CameraStates::kFree);
+		}
+
+		// Switch straight to the free-camera state (what tfc does), remembering where we came from.
+		bool EnterFreeCamera(RE::PlayerCamera* a_cam)
+		{
+			g.prevCamState = a_cam->currentState;
+			auto& freeState = a_cam->GetRuntimeData().cameraStates[RE::CameraStates::kFree];
+			if (freeState)
+				a_cam->SetState(freeState.get());
+			if (!InFreeCamera(a_cam)) {
+				SKSE::log::warn("SetState(free) didn't take; trying ToggleFreeCameraMode");
+				a_cam->ToggleFreeCameraMode(false);
+			}
+			const bool ok = InFreeCamera(a_cam);
+			SKSE::log::info("Free camera {}", ok ? "active" : "NOT active");
+			return ok;
+		}
+
+		void ExitFreeCamera(RE::PlayerCamera* a_cam)
+		{
+			if (!a_cam || !InFreeCamera(a_cam))
+				return;
+			if (g.prevCamState && g.prevCamState.get() != a_cam->currentState.get())
+				a_cam->SetState(g.prevCamState.get());
+			if (InFreeCamera(a_cam))
+				a_cam->ForceFirstPerson();
+			g.prevCamState.reset();
+		}
+
 		// Lightning Fairy: carry the caster to where the fairy struck, a little short of the surface.
 		void Teleport(RE::NiPoint3 a_at, RE::NiPoint3 a_dir)
 		{
@@ -261,8 +296,7 @@ namespace sf::drone
 				}
 				g.body = {};
 				auto cam = RE::PlayerCamera::GetSingleton();
-				if (cam && cam->IsInFreeCameraMode())
-					cam->ToggleFreeCameraMode(false);
+				ExitFreeCamera(cam);
 				g.phase = Phase::kIdle;
 				if (a_action == EndAction::kExplode)
 					Detonate(a_at, a_dir);
@@ -367,31 +401,21 @@ namespace sf::drone
 				}
 			}
 
-			// --- arming ---
-			const bool throttleLow = sticks.throttle < 0.05;
+			// Armed from the moment it's summoned: it flies on whatever the sticks say.
 			auto& fm = g.fm;
-			if (!usesArmSwitch) {
-				if (!fm.armed && in.connected && throttleLow) {
-					fm.armed = true;
-					if (!g.armedOnce)
-						Notify("Spectral Fairy armed");
-				}
-			} else {
-				if (armSwitch && !g.armSwitchPrev) {
-					if (throttleLow) {
-						fm.armed = true;
-						Notify("Spectral Fairy armed");
-					} else {
-						Notify("Lower throttle, then flip the arm switch");
-					}
-				}
-				if (!armSwitch && fm.armed) {
-					fm.armed = false;
-					Notify("Disarmed");
-				}
+			fm.armed = true;
+			g.armedOnce = true;
+			(void)usesArmSwitch;
+			(void)armSwitch;
+
+			if (++g.ticks == 1)
+				SKSE::log::info("Drone control running (input: {})", in.connected ? in.deviceName : "none");
+			g.logTimer += a_dt;
+			if (g.logTimer >= 5.0) {
+				g.logTimer = 0;
+				SKSE::log::info("Flying {:.0f}s thr {:.2f} roll {:+.2f} pitch {:+.2f} yaw {:+.2f}", g.flightTime,
+					sticks.throttle, sticks.roll, sticks.pitch, sticks.yaw);
 			}
-			g.armSwitchPrev = armSwitch;
-			g.armedOnce = g.armedOnce || fm.armed;
 
 			if (abort) {
 				Notify("The fairy fades away");
@@ -458,9 +482,20 @@ namespace sf::drone
 				body->SetPosition(at, true);  // keep its collision capsule with it so hits land
 				body->data.angle = { static_cast<float>(std::asin(std::clamp(-f.z, -1.0, 1.0))), 0.0f,
 					static_cast<float>(std::atan2(f.x, f.y)) };
-				const float hp = body->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth);
+				// You fly from inside it, so you never see it; everyone else still detects and targets it.
+				if (auto root = body->Get3D())
+					root->GetFlags().set(RE::NiAVObject::Flag::kHidden);
+
+				auto* av = body->AsActorValueOwner();
+				if (g.flightTime < cfg.fairyGraceSeconds) {
+					// Protected while it gets clear of the caster: undo any damage taken so far.
+					const float missing = g.bodyMaxHealth - av->GetActorValue(RE::ActorValue::kHealth);
+					if (missing > 0.0f)
+						av->RestoreActorValue(RE::ActorValue::kHealth, missing);
+				}
+				const float hp = av->GetActorValue(RE::ActorValue::kHealth);
 				healthFrac = std::clamp(hp / g.bodyMaxHealth, 0.0f, 1.0f);
-				if (body->IsDead() || hp <= 0.0f) {
+				if (g.flightTime >= cfg.fairyGraceSeconds && (body->IsDead() || hp <= 0.0f)) {
 					if (g.kind == Kind::kFire) {
 						Notify("The fire fairy bursts as it dies!");
 						Strike(after, velDir);
@@ -477,7 +512,7 @@ namespace sf::drone
 			gauge.health = healthFrac;
 			gauge.secondsLeft = static_cast<float>(cfg.maxFlightSeconds - g.flightTime);
 			gauge.fraction = static_cast<float>(1.0 - g.flightTime / std::max(1.0, cfg.maxFlightSeconds));
-			gauge.armed = fm.armed;
+			gauge.armed = true;
 			gauge.firing = g.kind == Kind::kIce && fire && g.armedOnce;
 			gauge.kind = static_cast<int>(g.kind);
 			overlay::SetGauge(gauge);
@@ -493,7 +528,7 @@ namespace sf::drone
 			auto cam = RE::PlayerCamera::GetSingleton();
 			if (!player || !cam)
 				return;
-			if (cam->IsInFreeCameraMode()) {
+			if (InFreeCamera(cam)) {
 				Notify("Leave free camera (tfc) before summoning the fairy");
 				return;
 			}
@@ -524,8 +559,10 @@ namespace sf::drone
 			g.originM = g.fm.state.pos;
 			g.flightTime = 0;
 			g.debugTimer = 0;
-			g.armedOnce = false;
+			g.armedOnce = true;
 			g.armSwitchPrev = false;
+			g.ticks = 0;
+			g.logTimer = 0;
 			g.lastTick = clock::now();
 			UpdateCameraPose();
 
@@ -559,11 +596,14 @@ namespace sf::drone
 
 			g.phase = Phase::kFlying;
 			SKSE::log::info("Entering drone camera");
-			cam->ToggleFreeCameraMode(false);
-			SKSE::log::info("Drone camera active");
+			if (!EnterFreeCamera(cam)) {
+				Notify("Spectral Fairy: could not take over the camera (see SpectralFairy.log)");
+				EndFlight(EndAction::kFade);
+				return;
+			}
 
 			static constexpr const char* kNames[] = { "Fire", "Ice", "Lightning" };
-			Notify(std::format("{} Fairy summoned ({}). Throttle down to wake it.", kNames[static_cast<int>(a_kind)], probe.deviceName));
+			Notify(std::format("{} Fairy summoned ({})", kNames[static_cast<int>(a_kind)], probe.deviceName));
 		}
 
 		struct FreeCameraHooks

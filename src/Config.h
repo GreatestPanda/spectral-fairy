@@ -60,6 +60,7 @@ namespace sf
 		bool physicalFairy{ true };
 		double fairyHealth{ 30.0 };                          // fragile
 		double fairyScale{ 0.25 };
+		double fairyGraceSeconds{ 5.0 };                     // can't be hurt right after summoning
 		std::string fairyBody{ "Skyrim.esm|0x023AA6" };      // summoned Flame Atronach
 		bool giveSpellOnLoad{ true };   // testing: spell given directly (SlowBlink disabled)
 
