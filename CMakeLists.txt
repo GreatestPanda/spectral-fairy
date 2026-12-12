@@ -27,6 +27,7 @@ add_commonlibsse_plugin(
 	SOURCES
 		src/Plugin.cpp
 		src/Drone.cpp
+		src/Encounter.cpp
 		src/FlightModel.cpp
 		src/Input.cpp
 		src/Config.cpp

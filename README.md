@@ -51,7 +51,7 @@ Do this in **Desktop Mode**. Skyrim SE's game folder is
    `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition/Plugins.txt`.
    If you use a mod manager, enable it there instead.
 
-The spell is added to your character automatically when you load a save (`GiveSpellOnLoad = 1`).
+You learn the spell from SlowBlink outside the Helgen cave (section 5). To just get it, set `GiveSpellOnLoad = 1`.
 
 ## 3. Connect the radio
 
@@ -91,7 +91,23 @@ The spell is added to your character automatically when you load a save (`GiveSp
 The explosion is the vanilla **Fireball** spell cast from the impact point, credited to you.
 You can change it with `PayloadSpell` (Plugin|FormID).
 
-## 5. Tuning
+## 5. SlowBlink — where the spell comes from
+
+The first time you walk out of the Helgen escape cave (the end of *Unbound*, where free roam begins),
+a camp appears about **50 ft ahead of the exit, in view of the cave mouth**: a campfire, a cooking spit,
+and **SlowBlink**, a Khajiit wizard studying the wild fae of these hills. He makes spells in the hope of
+being admitted to the College of Winterhold. Talk to him and he teaches you **Spectral Fairy**.
+
+- He is essential, unaggressive, and dressed in apprentice robes.
+- His face and voice are borrowed from Ma'dran (vanilla) so he has proper FaceGen and Khajiit
+  voice lines. A custom face needs the Creation Kit (see *Next steps*).
+- His story is shown in a message box when you first talk to him; the generic Khajiit greeting plays too.
+- The camp is placed once and saved with your game. Tweak it in `[SlowBlink]` in the INI
+  (distance, left/right offset if a tree is in the way, robe, campfire/spit overrides).
+- **Already past Helgen?** Open the console and type `coc HelgenKeep01`, then walk out the cave exit.
+  Or set `GiveSpellOnLoad = 1` to skip him.
+
+## 6. Tuning
 
 | What | Where |
 |---|---|
@@ -101,7 +117,7 @@ You can change it with `PayloadSpell` (Plugin|FormID).
 | Camera angle | `CameraUptiltDeg` |
 | Range / flight time | `MaxRangeMeters`, `MaxFlightSeconds` |
 
-## 6. First-flight checklist
+## 7. First-flight checklist
 
 These are the parts most likely to need adjusting on the first test:
 
@@ -118,15 +134,16 @@ These are the parts most likely to need adjusting on the first test:
 - **Gamepad fallback.** The Deck's buttons still reach Skyrim while you fly. Use it for testing;
   a radio is the real setup.
 
-## 7. Project layout
+## 8. Project layout
 
 ```
 src/FlightModel.*   acro physics (pure C++, unit tested)
 src/Input.*         winmm joystick + XInput fallback
 src/Drone.*         free-camera hook, collision ray casts, proximity fuse, detonation
-src/Plugin.cpp      SKSE entry, spell-cast event, gives the spell
+src/Encounter.*     SlowBlink: camp placement outside the Helgen cave, teaching the spell
+src/Plugin.cpp      SKSE entry, spell-cast event
 src/Config.*        INI loader
-tools/make_esp.py   generates SpectralFairy.esp (MGEF + SPEL, ESL-flagged) without the Creation Kit
+tools/make_esp.py   generates SpectralFairy.esp (GLOB, MGEF, SPEL, NPC_; ESL-flagged) without the Creation Kit
 tests/              flight model tests (g++ -std=c++20 -Isrc tests/flight_test.cpp src/FlightModel.cpp)
 ```
 

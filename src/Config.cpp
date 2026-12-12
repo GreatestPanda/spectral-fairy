@@ -130,6 +130,14 @@ namespace sf
 		c.launchForwardMeters = ReadF(ini, "Spell", "LaunchForwardMeters", c.launchForwardMeters);
 		c.payloadSpell = ReadStr(ini, "Spell", "PayloadSpell", c.payloadSpell);
 		c.giveSpellOnLoad = ReadB(ini, "Spell", "GiveSpellOnLoad", c.giveSpellOnLoad);
+
+		c.slowBlinkEnabled = ReadB(ini, "SlowBlink", "Enabled", c.slowBlinkEnabled);
+		c.slowBlinkCaveCell = ReadStr(ini, "SlowBlink", "CaveCell", c.slowBlinkCaveCell);
+		c.slowBlinkDistanceFeet = ReadF(ini, "SlowBlink", "DistanceFeet", c.slowBlinkDistanceFeet);
+		c.slowBlinkSideFeet = ReadF(ini, "SlowBlink", "SideFeet", c.slowBlinkSideFeet);
+		c.slowBlinkRobe = ReadStr(ini, "SlowBlink", "Robe", c.slowBlinkRobe);
+		c.campfireForm = ReadStr(ini, "SlowBlink", "CampfireForm", c.campfireForm);
+		c.cookingSpitForm = ReadStr(ini, "SlowBlink", "CookingSpitForm", c.cookingSpitForm);
 		c.invertCameraQuat = ReadB(ini, "Camera", "InvertCameraQuat", c.invertCameraQuat);
 	}
 }

@@ -51,7 +51,16 @@ namespace sf
 		double launchHeightMeters{ 2.2 };
 		double launchForwardMeters{ 1.0 };
 		std::string payloadSpell{ "Skyrim.esm|0x01C789" };  // vanilla Fireball
-		bool giveSpellOnLoad{ true };
+		bool giveSpellOnLoad{ false };  // normally SlowBlink teaches it
+
+		// --- SlowBlink encounter ---
+		bool slowBlinkEnabled{ true };
+		std::string slowBlinkCaveCell{ "HelgenKeep01" };  // interior you leave to start free roam
+		double slowBlinkDistanceFeet{ 50.0 };
+		double slowBlinkSideFeet{ 0.0 };                  // + = to the right of the cave exit
+		std::string slowBlinkRobe{ "Apprentice Robes" };  // vanilla item name, empty = template clothes
+		std::string campfireForm;                         // optional "Plugin|FormID" overrides
+		std::string cookingSpitForm;
 		bool invertCameraQuat{ false };  // flip if yaw/pitch appear mirrored in game
 	};
 

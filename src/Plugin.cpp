@@ -1,6 +1,7 @@
 // Spectral Fairy - SKSE plugin entry point.
 #include "Config.h"
 #include "Drone.h"
+#include "Encounter.h"
 #include "Input.h"
 
 #include <RE/Skyrim.h>
@@ -94,6 +95,7 @@ namespace
 				sf::drone::SetPayload(payloadSpell);
 
 				sf::drone::InstallHooks();
+				sf::encounter::Init(g_spell);
 				RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink<RE::TESSpellCastEvent>(SpellCastSink::Get());
 				SKSE::log::info("Spectral Fairy ready");
 				break;

@@ -3,6 +3,8 @@
 Builds SpectralFairy.esp (ESL-flagged) without the Creation Kit.
 
 Records:
+  GLOB 01000803  SpectralFairySlowBlinkPlaced - set to 1 once SlowBlink's camp exists
+  NPC_ 01000802  SpectralFairySlowBlink - "SlowBlink", Khajiit wizard (looks/voice from Ma'dran)
   MGEF 01000800  SpectralFairyEffect  - script-archetype effect (no script; the SKSE plugin
                                         listens for the spell-cast event instead)
   SPEL 01000801  SpectralFairySpell   - "Spectral Fairy", Conjuration, fire-and-forget, self
@@ -17,6 +19,10 @@ FORM_VERSION = 44
 MASTER = "Skyrim.esm"
 MGEF_ID = 0x01000800
 SPEL_ID = 0x01000801
+NPC_ID = 0x01000802     # SlowBlink
+GLOB_ID = 0x01000803    # SpectralFairySlowBlinkPlaced (saved in the savegame)
+KHAJIIT_RACE = 0x00013745
+TEMPLATE_NPC = 0x0001B1D1  # Ma'dran: male Khajiit with FaceGen, used for looks + voice only
 ETYP_EITHER_HAND = 0x00013F44  # Skyrim.esm EitherHand equip slot
 
 SPELL_NAME = "Spectral Fairy"
@@ -124,6 +130,41 @@ def spel() -> bytes:
     return record("SPEL", SPEL_ID, body)
 
 
+def glob() -> bytes:
+    body = (sub("EDID", zstr("SpectralFairySlowBlinkPlaced"))
+            + sub("FNAM", b"s")
+            + sub("FLTV", struct.pack("<f", 0.0)))
+    return record("GLOB", GLOB_ID, body)
+
+
+def npc() -> bytes:
+    # ACBS: flags, magicka off, stamina off, level, calcMin, calcMax, speedMult, disposition,
+    #       template flags, health off, bleedout override
+    acbs_flags = 0x02 | 0x20          # Essential | Unique
+    template_flags = 0x0001 | 0x0002 | 0x0100  # Use Traits (face/voice/race) | Use Stats | Use Inventory
+    acbs = struct.pack("<IhhhHHHhHhH", acbs_flags, 0, 0, 5, 1, 0, 100, 50, template_flags, 0, 0)
+    assert len(acbs) == 24
+    # AIDT: aggression 0 (unaggressive), confidence 2 (average), energy 50, morality 3 (none),
+    #       mood 0, assistance 0, aggro radius off, pad, warn, warn/attack, attack
+    aidt = struct.pack("<BBBBBBBBIII", 0, 2, 50, 3, 0, 0, 0, 0, 0, 0, 0)
+    assert len(aidt) == 20
+    dnam = b"\x00" * 52  # skills/health come from the template (Use Stats)
+    body = (sub("EDID", zstr("SpectralFairySlowBlink"))
+            + sub("OBND", struct.pack("<6h", -22, -14, 0, 22, 14, 128))
+            + sub("ACBS", acbs)
+            + sub("TPLT", struct.pack("<I", TEMPLATE_NPC))
+            + sub("RNAM", struct.pack("<I", KHAJIIT_RACE))
+            + sub("AIDT", aidt)
+            + sub("FULL", zstr("SlowBlink"))
+            + sub("SHRT", zstr("SlowBlink"))
+            + sub("DATA", b"")
+            + sub("DNAM", dnam)
+            + sub("NAM6", struct.pack("<f", 1.0))
+            + sub("NAM7", struct.pack("<f", 40.0))
+            + sub("NAM8", struct.pack("<I", 2)))
+    return record("NPC_", NPC_ID, body)
+
+
 def tes4(num_records: int, next_id: int) -> bytes:
     body = (sub("HEDR", struct.pack("<fII", 1.71, num_records, next_id))
             + sub("CNAM", zstr("Riley"))
@@ -134,8 +175,10 @@ def tes4(num_records: int, next_id: int) -> bytes:
 
 
 def build() -> bytes:
-    groups = group("MGEF", mgef()) + group("SPEL", spel())
-    return tes4(num_records=4, next_id=0x802) + groups
+    # Top-level groups must follow Bethesda's order: GLOB, ..., MGEF, ..., SPEL, ..., NPC_
+    groups = (group("GLOB", glob()) + group("MGEF", mgef()) + group("SPEL", spel())
+              + group("NPC_", npc()))
+    return tes4(num_records=8, next_id=0x804) + groups
 
 
 def dump(data: bytes) -> None:
