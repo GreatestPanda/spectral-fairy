@@ -15,9 +15,19 @@ using namespace std::literals;
 namespace
 {
 	constexpr auto kPluginFile = "SpectralFairy.esp"sv;
-	constexpr RE::FormID kSpellLocalID = 0x801;  // SPEL SpectralFairySpell (see tools/make_esp.py)
-
-	RE::SpellItem* g_spell{ nullptr };
+	// SPEL records from tools/make_esp.py
+	struct FairySpell
+	{
+		RE::FormID localID;
+		sf::drone::Kind kind;
+		RE::SpellItem* spell{ nullptr };
+	};
+	FairySpell g_fairies[] = {
+		{ 0x801, sf::drone::Kind::kFire },
+		{ 0x805, sf::drone::Kind::kIce },
+		{ 0x807, sf::drone::Kind::kLightning },
+	};
+	RE::SpellItem* g_spell{ nullptr };  // Fire Fairy, also taught by SlowBlink
 
 	void SetupLog()
 	{
@@ -57,10 +67,14 @@ namespace
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESSpellCastEvent* a_event,
 			RE::BSTEventSource<RE::TESSpellCastEvent>*) override
 		{
-			if (a_event && g_spell && a_event->spell == g_spell->GetFormID() && a_event->object &&
-				a_event->object.get() == RE::PlayerCharacter::GetSingleton()) {
-				SKSE::log::info("Spectral Fairy cast by player");
-				sf::drone::RequestLaunch();
+			if (!a_event || !a_event->object || a_event->object.get() != RE::PlayerCharacter::GetSingleton())
+				return RE::BSEventNotifyControl::kContinue;
+			for (const auto& f : g_fairies) {
+				if (f.spell && a_event->spell == f.spell->GetFormID()) {
+					SKSE::log::info("{} cast by player", f.spell->GetName());
+					sf::drone::RequestLaunch(f.kind);
+					break;
+				}
 			}
 			return RE::BSEventNotifyControl::kContinue;
 		}
@@ -68,12 +82,16 @@ namespace
 
 	void GiveSpell()
 	{
-		if (!g_spell || !sf::GetConfig().giveSpellOnLoad)
+		if (!sf::GetConfig().giveSpellOnLoad)
 			return;
 		auto player = RE::PlayerCharacter::GetSingleton();
-		if (player && !player->HasSpell(g_spell)) {
-			player->AddSpell(g_spell);
-			SKSE::log::info("Added Spectral Fairy spell to player");
+		if (!player)
+			return;
+		for (const auto& f : g_fairies) {
+			if (f.spell && !player->HasSpell(f.spell)) {
+				player->AddSpell(f.spell);
+				SKSE::log::info("Added {} to player", f.spell->GetName());
+			}
 		}
 	}
 
@@ -83,7 +101,9 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			{
 				auto dh = RE::TESDataHandler::GetSingleton();
-				g_spell = dh ? dh->LookupForm<RE::SpellItem>(kSpellLocalID, kPluginFile) : nullptr;
+				for (auto& f : g_fairies)
+					f.spell = dh ? dh->LookupForm<RE::SpellItem>(f.localID, kPluginFile) : nullptr;
+				g_spell = g_fairies[0].spell;
 				if (!g_spell) {
 					SKSE::log::error("{} not loaded or spell missing - is the plugin enabled?", kPluginFile);
 					return;

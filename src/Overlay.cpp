@@ -30,9 +30,17 @@ namespace sf::overlay
 		std::mutex g_lock;
 		Gauge g_gauge{};
 
-		// Spectral ice-blue, like a paler magicka bar.
-		constexpr ImU32 kFill = IM_COL32(140, 210, 255, 235);
-		constexpr ImU32 kFillHi = IM_COL32(215, 245, 255, 255);
+		struct Style
+		{
+			const char* title;
+			ImU32 fill;
+			ImU32 fillHi;
+		};
+		constexpr Style kStyles[3] = {
+			{ "FIRE FAIRY", IM_COL32(255, 140, 50, 235), IM_COL32(255, 220, 150, 255) },
+			{ "ICE FAIRY", IM_COL32(140, 210, 255, 235), IM_COL32(215, 245, 255, 255) },
+			{ "LIGHTNING FAIRY", IM_COL32(185, 160, 255, 235), IM_COL32(240, 235, 255, 255) },
+		};
 		constexpr ImU32 kBack = IM_COL32(0, 0, 0, 150);
 		constexpr ImU32 kFrame = IM_COL32(210, 210, 200, 190);
 		constexpr ImU32 kText = IM_COL32(235, 235, 225, 235);
@@ -62,6 +70,9 @@ namespace sf::overlay
 
 		void DrawGauge(const Gauge& g, float W, float H, float timeSec)
 		{
+			const Style& st = kStyles[std::clamp(g.kind, 0, 2)];
+			const ImU32 kFill = st.fill;
+			const ImU32 kFillHi = st.fillHi;
 			auto* dl = ImGui::GetForegroundDrawList();
 			auto* font = ImGui::GetFont();
 			const float scale = H / 1080.0f;
@@ -91,7 +102,7 @@ namespace sf::overlay
 			BarShape(dl, cx, cy, halfW, barH, kFrame, false, std::max(1.0f, 1.2f * scale));
 
 			const float nameSize = std::max(14.0f, 24.0f * scale);
-			CenteredText(dl, font, nameSize, cx, cy - barH * 0.5f - nameSize - 4.0f * scale, kText, "SPECTRAL FAIRY");
+			CenteredText(dl, font, nameSize, cx, cy - barH * 0.5f - nameSize - 4.0f * scale, kText, st.title);
 
 			char line[64];
 			const int s = static_cast<int>(std::ceil(std::max(0.0f, g.secondsLeft)));

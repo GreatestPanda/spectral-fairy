@@ -12,6 +12,7 @@ namespace sf::overlay
 		float secondsLeft{ 0.0f };
 		bool armed{ false };
 		bool firing{ false };
+		int kind{ 0 };               // 0 fire, 1 ice, 2 lightning (title + colour)
 	};
 
 	// a_swapChain: IDXGISwapChain*, a_device: ID3D11Device*. Safe to call once at startup.

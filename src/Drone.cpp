@@ -40,6 +40,7 @@ namespace sf::drone
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
 			RE::ObjectRefHandle shooter{};  // invisible marker the ice spikes are cast from
+			Kind kind{ Kind::kFire };
 			double fireCooldown{ 0 };
 		} g;
 
@@ -183,14 +184,30 @@ namespace sf::drone
 			}).detach();
 		}
 
+		// Lightning Fairy: carry the caster to where the fairy struck, a little short of the surface.
+		void Teleport(RE::NiPoint3 a_at, RE::NiPoint3 a_dir)
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			if (!player)
+				return;
+			if (a_dir.Unitize() < 1e-3f)
+				a_dir = { 0.0f, 0.0f, -1.0f };
+			RE::NiPoint3 dest = a_at - a_dir * 50.0f;  // step back out of the wall / ground
+			dest.z += 20.0f;
+			player->SetPosition(dest);
+			SKSE::log::info("Lightning Fairy teleport to ({:.0f}, {:.0f}, {:.0f})", dest.x, dest.y, dest.z);
+		}
+
+		enum class EndAction { kFade, kExplode, kTeleport };
+
 		// Leaves drone mode on the next main-thread task (never toggle the camera from inside its update).
-		void EndFlight(bool a_explode, RE::NiPoint3 a_at = {}, RE::NiPoint3 a_dir = {})
+		void EndFlight(EndAction a_action, RE::NiPoint3 a_at = {}, RE::NiPoint3 a_dir = {})
 		{
 			if (g.phase != Phase::kFlying)
 				return;
 			g.phase = Phase::kEnding;
 			overlay::SetGauge({});
-			SKSE::GetTaskInterface()->AddTask([a_explode, a_at, a_dir]() {
+			SKSE::GetTaskInterface()->AddTask([a_action, a_at, a_dir]() {
 				if (auto s = g.shooter.get()) {
 					s->Disable();
 					s->SetDelete(true);
@@ -200,8 +217,10 @@ namespace sf::drone
 				if (cam && cam->IsInFreeCameraMode())
 					cam->ToggleFreeCameraMode(false);
 				g.phase = Phase::kIdle;
-				if (a_explode)
+				if (a_action == EndAction::kExplode)
 					Detonate(a_at, a_dir);
+				else if (a_action == EndAction::kTeleport)
+					Teleport(a_at, a_dir);
 			});
 		}
 
@@ -223,6 +242,23 @@ namespace sf::drone
 				if (auto caster = ref->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant))
 					caster->CastSpellImmediate(g_ice, false, nullptr, 1.0f, false, 0.0f, player);
 			});
+		}
+
+		// What the current fairy does when it strikes something (or its switch is flipped).
+		void Strike(RE::NiPoint3 a_at, RE::NiPoint3 a_dir)
+		{
+			switch (g.kind) {
+			case Kind::kFire:
+				EndFlight(EndAction::kExplode, a_at, a_dir);
+				break;
+			case Kind::kLightning:
+				EndFlight(EndAction::kTeleport, a_at, a_dir);
+				break;
+			case Kind::kIce:
+				Notify("The ice fairy shatters");
+				EndFlight(EndAction::kFade);
+				break;
+			}
 		}
 
 		void UpdateCameraPose()
@@ -302,7 +338,7 @@ namespace sf::drone
 
 			if (abort) {
 				Notify("The fairy fades away");
-				EndFlight(false);
+				EndFlight(EndAction::kFade);
 				return;
 			}
 
@@ -316,14 +352,15 @@ namespace sf::drone
 			RE::NiPoint3 velDir = after - before;
 
 			g.fireCooldown -= a_dt;
-			if (fire && g.armedOnce && g.fireCooldown <= 0.0) {
+			if (g.kind == Kind::kIce && fire && g.armedOnce && g.fireCooldown <= 0.0) {
 				FireIce();
 				g.fireCooldown = 1.0 / std::max(0.5, cfg.fireRate);
 			}
 
 			if (detonate) {
 				const auto fwd = fm.state.q.Rotate({ 0, 1, 0 });
-				EndFlight(true, after, velDir.Length() > 0.5f ? velDir : ToGame(fwd));
+				if (g.kind != Kind::kIce)  // ice fairy has no detonate action
+					Strike(after, velDir.Length() > 0.5f ? velDir : ToGame(fwd));
 				return;
 			}
 
@@ -333,25 +370,25 @@ namespace sf::drone
 				if (ahead.Unitize() > 0.0f) {
 					RE::NiPoint3 hit{};
 					if (Raycast(before, after + ahead * 10.0f, hit)) {
-						EndFlight(true, hit, velDir);
+						Strike(hit, velDir);
 						return;
 					}
 				}
 				RE::NiPoint3 target{};
-				if (ProximityFuse(after, target)) {
-					EndFlight(true, target, target - after);
+				if (g.kind == Kind::kFire && ProximityFuse(after, target)) {
+					Strike(target, target - after);
 					return;
 				}
 			}
 
 			if (g.flightTime > cfg.maxFlightSeconds) {
 				Notify("Your magicka can no longer hold the fairy");
-				EndFlight(false);
+				EndFlight(EndAction::kFade);
 				return;
 			}
 			if (cfg.maxRangeMeters > 0 && (fm.state.pos - g.originM).Length() > cfg.maxRangeMeters) {
 				Notify("The fairy drifted beyond your reach");
-				EndFlight(false);
+				EndFlight(EndAction::kFade);
 				return;
 			}
 
@@ -360,13 +397,14 @@ namespace sf::drone
 			gauge.secondsLeft = static_cast<float>(cfg.maxFlightSeconds - g.flightTime);
 			gauge.fraction = static_cast<float>(1.0 - g.flightTime / std::max(1.0, cfg.maxFlightSeconds));
 			gauge.armed = fm.armed;
-			gauge.firing = fire && g.armedOnce;
+			gauge.firing = g.kind == Kind::kIce && fire && g.armedOnce;
+			gauge.kind = static_cast<int>(g.kind);
 			overlay::SetGauge(gauge);
 
 			UpdateCameraPose();
 		}
 
-		void Launch()
+		void Launch(Kind a_kind)
 		{
 			if (g.phase != Phase::kIdle)
 				return;
@@ -380,6 +418,7 @@ namespace sf::drone
 			}
 
 			const auto& cfg = GetConfig();
+			g.kind = a_kind;
 
 			// Find the radio first: no radio, no fairy (never fly on the Deck's own sticks by accident).
 			input::Reset();
@@ -420,7 +459,8 @@ namespace sf::drone
 			cam->ToggleFreeCameraMode(false);
 			SKSE::log::info("Drone camera active");
 
-			Notify(std::format("Spectral Fairy summoned ({}). Throttle down to arm.", probe.deviceName));
+			static constexpr const char* kNames[] = { "Fire", "Ice", "Lightning" };
+			Notify(std::format("{} Fairy summoned ({}). Throttle down to wake it.", kNames[static_cast<int>(a_kind)], probe.deviceName));
 		}
 
 		struct FreeCameraHooks
@@ -494,9 +534,9 @@ namespace sf::drone
 	void SetPayload(RE::SpellItem* a_spell) { g_payload = a_spell; }
 	void SetIceSpell(RE::SpellItem* a_spell) { g_ice = a_spell; }
 
-	void RequestLaunch()
+	void RequestLaunch(Kind a_kind)
 	{
-		SKSE::GetTaskInterface()->AddTask([]() { Launch(); });
+		SKSE::GetTaskInterface()->AddTask([a_kind]() { Launch(a_kind); });
 	}
 
 	bool IsActive() { return g.phase != Phase::kIdle; }

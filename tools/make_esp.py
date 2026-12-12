@@ -25,6 +25,16 @@ KHAJIIT_RACE = 0x00013745
 TEMPLATE_NPC = 0x0001B1D1  # Ma'dran: male Khajiit with FaceGen, used for looks + voice only
 ETYP_EITHER_HAND = 0x00013F44  # Skyrim.esm EitherHand equip slot
 
+# (key, mgef id, spel id, name, description). Fire keeps the original IDs so old saves keep it.
+FAIRIES = [
+    ("Fire", 0x01000800, 0x01000801, "Fire Fairy",
+     "Bind a fire spirit and fly it with a far-speaker's rod. It bursts with ten times the fury of a "
+     "fire rune on whatever it strikes."),
+    ("Ice", 0x01000804, 0x01000805, "Ice Fairy",
+     "Bind a frost spirit and fly it with a far-speaker's rod. It looses spikes of ice wherever it looks."),
+    ("Lightning", 0x01000806, 0x01000807, "Lightning Fairy",
+     "Bind a storm spirit and fly it with a far-speaker's rod. Where it strikes, you are carried in a flash."),
+]
 SPELL_NAME = "Spectral Fairy"
 SPELL_DESC = ("Bind a spirit of the air to your will and fly it with a far-speaker's rod. "
               "It bursts into flame on whatever it strikes.")
@@ -52,7 +62,7 @@ def group(label: str, records: bytes) -> bytes:
         struct.pack("<iHHHH", 0, 0, 0, 0, 0) + records
 
 
-def mgef() -> bytes:
+def mgef(form_id, key, name, desc) -> bytes:
     flags = 0x200 | 0x400 | 0x800  # No Duration | No Magnitude | No Area
     data = struct.pack(
         "<IfIiiHHIfIIIIffffIiIIIIiIIIfIfIIIIIIIff",
@@ -96,15 +106,15 @@ def mgef() -> bytes:
         0.0,        # 148 script AI delay time
     )
     assert len(data) == 152, len(data)
-    body = (sub("EDID", zstr("SpectralFairyEffect"))
-            + sub("FULL", zstr(SPELL_NAME))
+    body = (sub("EDID", zstr(f"SpectralFairy{key}Effect"))
+            + sub("FULL", zstr(name))
             + sub("MDOB", struct.pack("<I", 0))
             + sub("DATA", data)
-            + sub("DNAM", zstr(SPELL_DESC)))
-    return record("MGEF", MGEF_ID, body)
+            + sub("DNAM", zstr(desc)))
+    return record("MGEF", form_id, body)
 
 
-def spel() -> bytes:
+def spel(form_id, mgef_id, key, name, desc) -> bytes:
     spit = struct.pack(
         "<IIIfIIffI",
         MAGICKA_COST,  # cost
@@ -118,16 +128,16 @@ def spel() -> bytes:
         0,             # half-cost perk
     )
     assert len(spit) == 36
-    body = (sub("EDID", zstr("SpectralFairySpell"))
+    body = (sub("EDID", zstr(f"SpectralFairy{key}Spell"))
             + sub("OBND", b"\x00" * 12)
-            + sub("FULL", zstr(SPELL_NAME))
+            + sub("FULL", zstr(name))
             + sub("MDOB", struct.pack("<I", 0))
             + sub("ETYP", struct.pack("<I", ETYP_EITHER_HAND))
-            + sub("DESC", zstr(SPELL_DESC))
+            + sub("DESC", zstr(desc))
             + sub("SPIT", spit)
-            + sub("EFID", struct.pack("<I", MGEF_ID))
+            + sub("EFID", struct.pack("<I", mgef_id))
             + sub("EFIT", struct.pack("<fII", 0.0, 0, 0)))
-    return record("SPEL", SPEL_ID, body)
+    return record("SPEL", form_id, body)
 
 
 def glob() -> bytes:
@@ -176,9 +186,12 @@ def tes4(num_records: int, next_id: int) -> bytes:
 
 def build() -> bytes:
     # Top-level groups must follow Bethesda's order: GLOB, ..., MGEF, ..., SPEL, ..., NPC_
-    groups = (group("GLOB", glob()) + group("MGEF", mgef()) + group("SPEL", spel())
+    mgefs = b"".join(mgef(m, k, n, d) for k, m, s_, n, d in FAIRIES)
+    spels = b"".join(spel(s_, m, k, n, d) for k, m, s_, n, d in FAIRIES)
+    groups = (group("GLOB", glob()) + group("MGEF", mgefs) + group("SPEL", spels)
               + group("NPC_", npc()))
-    return tes4(num_records=8, next_id=0x804) + groups
+    # records + groups: GLOB 1, MGEF 3, SPEL 3, NPC_ 1 = 8 records, 4 groups
+    return tes4(num_records=12, next_id=0x808) + groups
 
 
 def dump(data: bytes) -> None:

@@ -1,6 +1,9 @@
 # Spectral Fairy — FPV kamikaze familiar for Skyrim (Steam Deck)
 
-A Conjuration spell that summons a spectral drone. Your view switches to its FPV camera,
+Three Conjuration spells (20 magicka each) that summon a spectral drone:
+**Fire Fairy** explodes on impact (500 damage), **Ice Fairy** shoots ice spikes from your radio's
+SD switch, and **Lightning Fairy** teleports you to wherever it strikes.
+Each flight lasts up to 300 s, shown on a gauge under the compass. Your view switches to its FPV camera,
 you fly it in acro mode with a real ELRS/EdgeTX radio (USB or Bluetooth), and it bursts into a
 fireball on whatever it hits.
 
