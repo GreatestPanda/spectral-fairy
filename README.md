@@ -98,6 +98,7 @@ being admitted to the College of Winterhold. Talk to him and he teaches you **Sp
 - His face and voice are borrowed from Ma'dran (vanilla) so he has proper FaceGen and Khajiit
   voice lines. A custom face needs the Creation Kit (see *Next steps*).
 - His story is shown in a message box when you first talk to him; the generic Khajiit greeting plays too.
+- The camp goes at a fixed spot just outside Riverwood (`PlaceAt = 19603.36, -47322.13`).
 - The camp is placed once and saved with your game. Tweak it in `[SlowBlink]` in the INI
   (distance, left/right offset, an exact `PlaceAt` spot, robe, campfire/spit overrides).
 - **Already been to Riverwood?** He still appears: the camp is placed the first time you arrive

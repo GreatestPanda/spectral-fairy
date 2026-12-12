@@ -58,7 +58,7 @@ namespace sf
 		std::string slowBlinkLocation{ "Riverwood" };      // camp appears on first arrival here
 		double slowBlinkDistanceFeet{ 60.0 };
 		double slowBlinkSideFeet{ 35.0 };                  // + = right of the road, - = left
-		std::string slowBlinkPlaceAt;                      // optional exact "x,y,z"
+		std::string slowBlinkPlaceAt{ "19603.36, -47322.13" };  // "x,y" or "x,y,z"; empty = near player
 		std::string slowBlinkRobe{ "Apprentice Robes" };  // vanilla item name, empty = template clothes
 		std::string campfireForm;                         // optional "Plugin|FormID" overrides
 		std::string cookingSpitForm;

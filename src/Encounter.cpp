@@ -146,10 +146,12 @@ namespace sf::encounter
 			return false;
 		}
 
-		// "x,y,z" from the INI (get them in game with: player.getpos x / y / z)
-		bool ParsePoint(const std::string& a_text, RE::NiPoint3& a_out)
+		// "x,y" or "x,y,z" from the INI (get them in game with: player.getpos x / y / z).
+		// Returns 0 if not set, 2 or 3 for the number of values read.
+		int ParsePoint(const std::string& a_text, RE::NiPoint3& a_out)
 		{
-			return std::sscanf(a_text.c_str(), "%f , %f , %f", &a_out.x, &a_out.y, &a_out.z) == 3;
+			const int n = std::sscanf(a_text.c_str(), "%f , %f , %f", &a_out.x, &a_out.y, &a_out.z);
+			return n >= 2 ? n : 0;
 		}
 
 		void SetUpCamp()
@@ -170,11 +172,21 @@ namespace sf::encounter
 			const RE::NiPoint3 pright{ pfwd.y, -pfwd.x, 0.0f };
 
 			RE::NiPoint3 fire{};
-			if (!ParsePoint(cfg.slowBlinkPlaceAt, fire)) {
+			const int given = ParsePoint(cfg.slowBlinkPlaceAt, fire);
+			if (given == 0) {
 				fire = origin + pfwd * static_cast<float>(cfg.slowBlinkDistanceFeet * kUnitsPerFoot) +
 				       pright * static_cast<float>(cfg.slowBlinkSideFeet * kUnitsPerFoot);
+				fire.z = GroundZ(fire, origin.z);
+			} else if (given == 2) {
+				// Only x,y given: find the ground there. Ray starts high above the player.
+				constexpr float kNoHit = -1.0e9f;
+				fire.z = origin.z + 1500.0f;
+				fire.z = GroundZ(fire, kNoHit);
+				if (fire.z == kNoHit) {
+					SKSE::log::info("Camp spot not loaded yet; will try again on the next cell");
+					return;  // g_placed stays 0, so the next Riverwood cell entry retries
+				}
 			}
-			fire.z = GroundZ(fire, fire.z == 0.0f ? origin.z : fire.z);
 
 			// "heading" = direction from the camp towards the player; SlowBlink sits facing them.
 			RE::NiPoint3 toPlayer = origin - fire;
