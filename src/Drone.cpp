@@ -43,6 +43,7 @@ namespace sf::drone
 			clock::time_point lastTick{};
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
+			RE::NiMatrix3 camRot{};  // columns: right, forward, up (Skyrim camera node axes)
 			RE::ObjectRefHandle shooter{};  // invisible marker the ice spikes are cast from (fallback)
 			RE::ActorHandle body{};         // the physical fairy the world can see and attack
 			float bodyMaxHealth{ 1.0f };
@@ -362,6 +363,16 @@ namespace sf::drone
 			g.camQ.y = static_cast<float>(q.y);
 			g.camQ.z = static_cast<float>(q.z);
 			g.camPos = ToGame(g.fm.state.pos);
+
+			// Rotation matrix for the camera node, built from the camera's axes (no quaternion
+			// convention to get wrong): column 0 = right, 1 = forward, 2 = up.
+			const Quat cq = g.fm.CameraOrientation();
+			const Vec3 axes[3] = { cq.Rotate({ 1, 0, 0 }), cq.Rotate({ 0, 1, 0 }), cq.Rotate({ 0, 0, 1 }) };
+			for (int c = 0; c < 3; ++c) {
+				g.camRot.entry[0][c] = static_cast<float>(axes[c].x);
+				g.camRot.entry[1][c] = static_cast<float>(axes[c].y);
+				g.camRot.entry[2][c] = static_cast<float>(axes[c].z);
+			}
 		}
 
 		void Tick(double a_dt)
@@ -611,6 +622,34 @@ namespace sf::drone
 			Notify(std::format("{} Fairy summoned ({})", kNames[static_cast<int>(a_kind)], probe.deviceName));
 		}
 
+		// After the game has positioned the camera for the frame, put it where the fairy is.
+		// (On 1.7 the free-camera state's GetRotation/GetTranslation aren't consulted, so this is
+		// what actually moves the view.)
+		struct PlayerCameraHook
+		{
+			static void Update(RE::PlayerCamera* a_this)
+			{
+				_Update(a_this);
+				if (g.phase != Phase::kFlying)
+					return;
+				auto root = a_this->cameraRoot;
+				if (!root)
+					return;
+				root->local.translate = g.camPos;
+				root->local.rotate = g.camRot;
+				RE::NiUpdateData ud{};
+				root->Update(ud);
+			}
+
+			static inline REL::Relocation<decltype(Update)> _Update;
+
+			static void Install()
+			{
+				REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_PlayerCamera[0] };
+				_Update = vtbl.write_vfunc(0x2, Update);
+			}
+		};
+
 		struct FreeCameraHooks
 		{
 			static void Update(RE::FreeCameraState* a_this, RE::BSTSmartPointer<RE::TESCameraState>& a_next)
@@ -668,7 +707,8 @@ namespace sf::drone
 	void InstallHooks()
 	{
 		FreeCameraHooks::Install();
-		SKSE::log::info("Free camera hooks installed");
+		PlayerCameraHook::Install();
+		SKSE::log::info("Camera hooks installed");
 		if (auto window = RE::BSGraphics::Renderer::GetCurrentRenderWindow(); window && window->swapChain) {
 			overlay::Install(window->swapChain, RE::BSGraphics::Renderer::GetDevice());
 			SKSE::log::info("Flight gauge overlay installed");
