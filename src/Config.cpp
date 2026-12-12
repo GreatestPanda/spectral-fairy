@@ -125,7 +125,6 @@ namespace sf
 
 		c.maxFlightSeconds = ReadF(ini, "Spell", "MaxFlightSeconds", c.maxFlightSeconds);
 		c.maxRangeMeters = ReadF(ini, "Spell", "MaxRangeMeters", c.maxRangeMeters);
-		c.proximityFuseMeters = ReadF(ini, "Spell", "ProximityFuseMeters", c.proximityFuseMeters);
 		c.collisionGraceSeconds = ReadF(ini, "Spell", "CollisionGraceSeconds", c.collisionGraceSeconds);
 		c.launchHeightMeters = ReadF(ini, "Spell", "LaunchHeightMeters", c.launchHeightMeters);
 		c.launchForwardMeters = ReadF(ini, "Spell", "LaunchForwardMeters", c.launchForwardMeters);

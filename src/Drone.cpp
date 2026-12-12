@@ -141,7 +141,7 @@ namespace sf::drone
 			RE::bhkPickData pick{};
 			pick.rayInput.from = RE::hkVector4(a_from.x * s, a_from.y * s, a_from.z * s, 0.0f);
 			pick.rayInput.to = RE::hkVector4(a_to.x * s, a_to.y * s, a_to.z * s, 0.0f);
-			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kProjectile);  // hits bodies, like an arrow
 
 			if (!world->PickObject(pick) && !pick.rayOutput.HasHit())
 				return false;
@@ -155,26 +155,28 @@ namespace sf::drone
 			return true;
 		}
 
-		// Nearest living non-player actor within the fuse radius of the drone.
-		bool ProximityFuse(const RE::NiPoint3& a_drone, RE::NiPoint3& a_target)
+		// True only when the fairy is actually touching a living actor's body (inside its outline).
+		bool TouchingActor(const RE::NiPoint3& a_drone, RE::NiPoint3& a_contact)
 		{
-			const auto& cfg = GetConfig();
-			if (cfg.proximityFuseMeters <= 0)
-				return false;
 			auto lists = RE::ProcessLists::GetSingleton();
 			auto player = RE::PlayerCharacter::GetSingleton();
 			if (!lists || !player)
 				return false;
-
-			const float fuse = static_cast<float>(cfg.proximityFuseMeters * kUnitsPerMeter);
+			constexpr float kFairyRadius = 6.0f;  // ~9 cm
 			for (auto& handle : lists->highActorHandles) {
 				auto actor = handle.get();
 				if (!actor || actor.get() == player || actor->IsDead() || actor->GetHandle() == g.body)
 					continue;
-				auto center = actor->GetPosition();
-				center.z += 60.0f;  // roughly chest height
-				if (center.GetDistance(a_drone) < fuse) {
-					a_target = center;
+				const auto pos = actor->GetPosition();
+				const float scale = actor->GetScale();
+				const auto bmax = actor->GetBoundMax();
+				const auto bmin = actor->GetBoundMin();
+				const float halfW = 0.5f * std::max(bmax.x - bmin.x, bmax.y - bmin.y) * scale * 0.7f;  // trim the box to the body
+				const float height = (bmax.z - bmin.z) * scale;
+				const float dx = a_drone.x - pos.x, dy = a_drone.y - pos.y, dz = a_drone.z - pos.z;
+				if (dz >= -kFairyRadius && dz <= height + kFairyRadius &&
+					std::sqrt(dx * dx + dy * dy) <= halfW + kFairyRadius) {
+					a_contact = a_drone;
 					return true;
 				}
 			}
@@ -429,9 +431,9 @@ namespace sf::drone
 						return;
 					}
 				}
-				RE::NiPoint3 target{};
-				if (g.kind == Kind::kFire && ProximityFuse(after, target)) {
-					Strike(target, target - after);
+				RE::NiPoint3 contact{};
+				if (TouchingActor(after, contact)) {
+					Strike(contact, velDir);
 					return;
 				}
 			}

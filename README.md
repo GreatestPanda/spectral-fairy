@@ -12,7 +12,7 @@ fireball on whatever it hits.
   per-axis quadratic drag, camera uptilt. You can copy your rates from Betaflight or Uncrashed into the INI.
 - **Input:** any HID joystick: an EdgeTX radio in *USB Joystick* mode, or an ELRS TX module in
   *BLE Joystick* mode. The Steam Deck's own sticks work as a fallback (Mode 2).
-- **Kamikaze:** detonates on impact, on a proximity fuse near NPCs, or from a detonate switch.
+- **Kamikaze:** detonates on contact (with the world or a creature's body) or from a detonate switch.
   It fades out with no explosion on abort, after 90 s, or beyond 400 m.
 
 > **Status:** the flight model passes its unit tests (`tests/flight_test.cpp`), and the spell
@@ -141,7 +141,7 @@ These are the parts most likely to need adjusting on the first test:
 ```
 src/FlightModel.*   acro physics (pure C++, unit tested)
 src/Input.*         winmm joystick + XInput fallback
-src/Drone.*         free-camera hook, collision ray casts, proximity fuse, detonation
+src/Drone.*         free-camera hook, collision ray casts, body contact, detonation
 src/Encounter.*     SlowBlink: camp placement outside Riverwood, teaching the spell
 src/Plugin.cpp      SKSE entry, spell-cast event
 src/Config.*        INI loader

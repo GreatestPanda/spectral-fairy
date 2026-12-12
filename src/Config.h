@@ -47,7 +47,6 @@ namespace sf
 		// --- Spell behaviour ---
 		double maxFlightSeconds{ 300.0 };
 		double maxRangeMeters{ 0.0 };   // 0 = unlimited
-		double proximityFuseMeters{ 1.2 };
 		double collisionGraceSeconds{ 0.35 };
 		double launchHeightMeters{ 2.2 };
 		double launchForwardMeters{ 1.0 };
