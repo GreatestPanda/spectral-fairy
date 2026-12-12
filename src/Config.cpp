@@ -133,6 +133,10 @@ namespace sf
 		c.explosionDamage = ReadF(ini, "Spell", "ExplosionDamage", c.explosionDamage);
 		c.iceSpell = ReadStr(ini, "Spell", "IceSpell", c.iceSpell);
 		c.fireRate = ReadF(ini, "Spell", "FireRate", c.fireRate);
+		c.physicalFairy = ReadB(ini, "Fairy", "Physical", c.physicalFairy);
+		c.fairyHealth = ReadF(ini, "Fairy", "Health", c.fairyHealth);
+		c.fairyScale = ReadF(ini, "Fairy", "Scale", c.fairyScale);
+		c.fairyBody = ReadStr(ini, "Fairy", "Body", c.fairyBody);
 		c.giveSpellOnLoad = ReadB(ini, "Spell", "GiveSpellOnLoad", c.giveSpellOnLoad);
 
 		c.slowBlinkEnabled = ReadB(ini, "SlowBlink", "Enabled", c.slowBlinkEnabled);

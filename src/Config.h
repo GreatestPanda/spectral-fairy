@@ -55,6 +55,13 @@ namespace sf
 		double explosionDamage{ 500.0 };                     // 10x Fire Rune (50)
 		std::string iceSpell{ "Skyrim.esm|0x02B96C" };       // vanilla Ice Spike
 		double fireRate{ 4.0 };                              // ice spikes per second
+
+		// Physical fairy: a tiny spectral atronach that rides with the camera so the world can see,
+		// chase and attack it.
+		bool physicalFairy{ true };
+		double fairyHealth{ 30.0 };                          // fragile
+		double fairyScale{ 0.25 };
+		std::string fairyBody{ "Skyrim.esm|0x023AA6" };      // summoned Flame Atronach
 		bool giveSpellOnLoad{ true };   // testing: spell given directly (SlowBlink disabled)
 
 		// --- SlowBlink encounter ---

@@ -24,6 +24,7 @@ namespace sf::drone
 		constexpr std::uint32_t kPadRB = 0x0200;  // XInput right shoulder
 		constexpr std::uint32_t kPadLB = 0x0100;  // XInput left shoulder
 		constexpr RE::FormID kXMarker = 0x0000003B;
+		constexpr RE::FormID kPlayerFaction = 0x00000DB1;
 
 		enum class Phase { kIdle, kFlying, kEnding };
 
@@ -39,13 +40,29 @@ namespace sf::drone
 			clock::time_point lastTick{};
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
-			RE::ObjectRefHandle shooter{};  // invisible marker the ice spikes are cast from
+			RE::ObjectRefHandle shooter{};  // invisible marker the ice spikes are cast from (fallback)
+			RE::ActorHandle body{};         // the physical fairy the world can see and attack
+			float bodyMaxHealth{ 1.0f };
 			Kind kind{ Kind::kFire };
 			double fireCooldown{ 0 };
 		} g;
 
 		RE::SpellItem* g_payload{ nullptr };
 		RE::SpellItem* g_ice{ nullptr };
+
+		// "Skyrim.esm|0x023AA6" -> form
+		RE::TESForm* ParseForm(const std::string& a_spec)
+		{
+			const auto bar = a_spec.find('|');
+			if (bar == std::string::npos)
+				return nullptr;
+			try {
+				const auto id = static_cast<RE::FormID>(std::stoul(a_spec.substr(bar + 1), nullptr, 16)) & 0x00FFFFFF;
+				return RE::TESDataHandler::GetSingleton()->LookupForm(id, a_spec.substr(0, bar));
+			} catch (...) {
+				return nullptr;
+			}
+		}
 
 		RE::NiPoint3 ToGame(const Vec3& m)
 		{
@@ -91,7 +108,28 @@ namespace sf::drone
 		}
 
 		// Havok ray cast between two points in game units. Returns the hit point.
+		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef);
+
+		// Same, but passes through the fairy's own body.
 		bool Raycast(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit)
+		{
+			auto body = g.body.get();
+			RE::NiPoint3 from = a_from;
+			for (int i = 0; i < 3; ++i) {
+				RE::TESObjectREFR* ref = nullptr;
+				if (!RaycastOnce(from, a_to, a_hit, &ref))
+					return false;
+				if (!body || ref != body.get())
+					return true;
+				RE::NiPoint3 dir = a_to - from;
+				if (dir.Unitize() < 1.0f)
+					return false;
+				from = a_hit + dir * 25.0f;  // step past our own capsule and look again
+			}
+			return false;
+		}
+
+		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef)
 		{
 			auto player = RE::PlayerCharacter::GetSingleton();
 			auto cell = player ? player->GetParentCell() : nullptr;
@@ -112,6 +150,8 @@ namespace sf::drone
 
 			const float f = std::clamp(pick.rayOutput.hitFraction, 0.0f, 1.0f);
 			a_hit = a_from + (a_to - a_from) * f;
+			if (a_hitRef && pick.rayOutput.rootCollidable)
+				*a_hitRef = RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable);
 			return true;
 		}
 
@@ -129,7 +169,7 @@ namespace sf::drone
 			const float fuse = static_cast<float>(cfg.proximityFuseMeters * kUnitsPerMeter);
 			for (auto& handle : lists->highActorHandles) {
 				auto actor = handle.get();
-				if (!actor || actor.get() == player || actor->IsDead())
+				if (!actor || actor.get() == player || actor->IsDead() || actor->GetHandle() == g.body)
 					continue;
 				auto center = actor->GetPosition();
 				center.z += 60.0f;  // roughly chest height
@@ -213,6 +253,11 @@ namespace sf::drone
 					s->SetDelete(true);
 				}
 				g.shooter = {};
+				if (auto b = g.body.get()) {
+					b->Disable();
+					b->SetDelete(true);
+				}
+				g.body = {};
 				auto cam = RE::PlayerCamera::GetSingleton();
 				if (cam && cam->IsInFreeCameraMode())
 					cam->ToggleFreeCameraMode(false);
@@ -234,8 +279,18 @@ namespace sf::drone
 			const RE::NiPoint3 from = ToGame(g.fm.state.pos) + dir * 60.0f;
 			SKSE::GetTaskInterface()->AddTask([from, dir]() {
 				auto player = RE::PlayerCharacter::GetSingleton();
+				if (!player || !g_ice)
+					return;
+				// Cast by the fairy itself, so whatever it hits turns on the fairy.
+				if (auto body = g.body.get()) {
+					body->data.angle = { std::asin(std::clamp(-dir.z, -1.0f, 1.0f)), 0.0f, std::atan2(dir.x, dir.y) };
+					if (auto caster = body->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
+						caster->CastSpellImmediate(g_ice, false, nullptr, 1.0f, false, 0.0f, body.get());
+						return;
+					}
+				}
 				auto ref = g.shooter.get();
-				if (!player || !ref || !g_ice)
+				if (!ref)
 					return;
 				ref->SetPosition(from);
 				ref->data.angle = { std::asin(std::clamp(-dir.z, -1.0f, 1.0f)), 0.0f, std::atan2(dir.x, dir.y) };
@@ -392,8 +447,32 @@ namespace sf::drone
 				return;
 			}
 
+			// Keep the physical fairy on the camera, facing where it flies; check if it was killed.
+			float healthFrac = -1.0f;
+			if (auto body = g.body.get()) {
+				const Vec3 f = fm.CameraOrientation().Rotate({ 0, 1, 0 });
+				RE::NiPoint3 at = ToGame(fm.state.pos);
+				at.z -= static_cast<float>(60.0 * cfg.fairyScale);  // actor origin is at its feet
+				body->SetPosition(at);
+				body->data.angle = { static_cast<float>(std::asin(std::clamp(-f.z, -1.0, 1.0))), 0.0f,
+					static_cast<float>(std::atan2(f.x, f.y)) };
+				const float hp = body->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth);
+				healthFrac = std::clamp(hp / g.bodyMaxHealth, 0.0f, 1.0f);
+				if (body->IsDead() || hp <= 0.0f) {
+					if (g.kind == Kind::kFire) {
+						Notify("The fire fairy bursts as it dies!");
+						Strike(after, velDir);
+					} else {
+						Notify("The fairy was destroyed");
+						EndFlight(EndAction::kFade);
+					}
+					return;
+				}
+			}
+
 			overlay::Gauge gauge{};
 			gauge.visible = true;
+			gauge.health = healthFrac;
 			gauge.secondsLeft = static_cast<float>(cfg.maxFlightSeconds - g.flightTime);
 			gauge.fraction = static_cast<float>(1.0 - g.flightTime / std::max(1.0, cfg.maxFlightSeconds));
 			gauge.armed = fm.armed;
@@ -449,6 +528,28 @@ namespace sf::drone
 			UpdateCameraPose();
 
 			g.fireCooldown = 0;
+			g.body = {};
+			if (cfg.physicalFairy) {
+				auto bodyBase = ParseForm(cfg.fairyBody);
+				auto npc = bodyBase ? bodyBase->As<RE::TESNPC>() : nullptr;
+				RE::NiPointer<RE::TESObjectREFR> ref;
+				if (npc)
+					ref = player->PlaceObjectAtMe(npc, false);
+				RE::Actor* actor = ref ? ref->As<RE::Actor>() : nullptr;
+				if (actor) {
+					ref->SetPosition(start);
+					ref->SetScale(static_cast<float>(cfg.fairyScale));
+					actor->EnableAI(false);  // we fly it; others still see, chase and attack it
+					if (auto faction = RE::TESForm::LookupByID<RE::TESFaction>(kPlayerFaction))
+						actor->AddToFaction(faction, 0);
+					actor->AsActorValueOwner()->SetBaseActorValue(RE::ActorValue::kHealth, static_cast<float>(cfg.fairyHealth));
+					g.bodyMaxHealth = static_cast<float>(std::max(1.0, cfg.fairyHealth));
+					g.body = actor->GetHandle();
+					SKSE::log::info("Physical fairy spawned ({:08X})", actor->GetFormID());
+				} else {
+					SKSE::log::warn("Could not spawn the fairy body '{}'", cfg.fairyBody);
+				}
+			}
 			if (auto markerBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kXMarker)) {
 				if (auto shooter = player->PlaceObjectAtMe(markerBase, false))
 					g.shooter = shooter->GetHandle();

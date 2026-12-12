@@ -13,6 +13,7 @@ namespace sf::overlay
 		bool armed{ false };
 		bool firing{ false };
 		int kind{ 0 };               // 0 fire, 1 ice, 2 lightning (title + colour)
+		float health{ -1.0f };       // fairy health 0..1, or < 0 to hide the health bar
 	};
 
 	// a_swapChain: IDXGISwapChain*, a_device: ID3D11Device*. Safe to call once at startup.

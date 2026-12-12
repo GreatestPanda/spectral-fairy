@@ -110,6 +110,18 @@ namespace sf::overlay
 				g.firing ? "   -   ICE" : "");
 			const float subSize = std::max(12.0f, 18.0f * scale);
 			CenteredText(dl, font, subSize, cx, cy + barH * 0.5f + 5.0f * scale, kText, line);
+
+			// Fragile health: a short red bar under the timer, like a small health meter.
+			if (g.health >= 0.0f) {
+				const float hy = cy + barH * 0.5f + subSize + 14.0f * scale;
+				const float hHalf = halfW * 0.35f;
+				const float hH = std::max(4.0f, 7.0f * scale);
+				BarShape(dl, cx, hy, hHalf, hH, kBack, true);
+				const float hf = std::clamp(g.health, 0.0f, 1.0f);
+				if (hf > 0.0f)
+					BarShape(dl, cx, hy, std::max(hH, hHalf * hf) - 1.0f, hH - 2.0f * scale, IM_COL32(200, 40, 35, 235), true);
+				BarShape(dl, cx, hy, hHalf, hH, kFrame, false, std::max(1.0f, scale));
+			}
 		}
 
 		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_self, UINT a_sync, UINT a_flags)
