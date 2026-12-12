@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace sf
@@ -58,6 +60,10 @@ namespace sf
 			def.index = ReadI(ini, "Input", (k + "Axis").c_str(), def.index);
 			def.invert = ReadB(ini, "Input", (k + "Invert").c_str(), def.invert);
 			def.deadband = ReadF(ini, "Input", (k + "Deadband").c_str(), def.deadband);
+			def.center = ReadF(ini, "Input", (k + "Center").c_str(), def.center);
+			def.range = ReadF(ini, "Input", (k + "Range").c_str(), def.range);
+			if (std::fabs(def.range) < 1e-3)
+				def.range = 1.0;
 			return def;
 		}
 
@@ -88,14 +94,79 @@ namespace sf
 		}
 	}
 
+	namespace
+	{
+		std::string g_calPath;
+
+		void LoadInput(Config& c, const std::string& ini)
+		{
+			c.roll = ReadAxis(ini, "Roll", c.roll);
+			c.pitch = ReadAxis(ini, "Pitch", c.pitch);
+			c.throttle = ReadAxis(ini, "Throttle", c.throttle);
+			c.yaw = ReadAxis(ini, "Yaw", c.yaw);
+			if (!ReadStr(ini, "Input", "FireSwitch", "").empty())
+				c.fire = ReadSwitch(ini, "FireSwitch");
+			if (!ReadStr(ini, "Input", "DetonateSwitch", "").empty())
+				c.detonate = ReadSwitch(ini, "DetonateSwitch");
+		}
+
+		std::string SwitchText(const SwitchSource& s)
+		{
+			switch (s.kind) {
+			case SwitchSource::Kind::kButton:
+				return "button:" + std::to_string(s.index);
+			case SwitchSource::Kind::kAxis:
+				return "axis:" + std::to_string(s.index) + (s.invert ? ":low" : "");
+			default:
+				return "none";
+			}
+		}
+	}
+
+	void SaveCalibration(const AxisMap& a_roll, const AxisMap& a_pitch, const AxisMap& a_yaw, const AxisMap& a_throttle,
+		const SwitchSource& a_fire, const SwitchSource& a_detonate)
+	{
+		auto& c = GetConfig();
+		auto put = [&](const char* key, const std::string& v) { WritePrivateProfileStringA("Input", key, v.c_str(), g_calPath.c_str()); };
+		auto num = [](double d) { char b[32]; std::snprintf(b, sizeof(b), "%.4f", d); return std::string(b); };
+		auto axis = [&](const char* name, AxisMap m) {
+			const std::string k = name;
+			put((k + "Axis").c_str(), std::to_string(m.index));
+			put((k + "Invert").c_str(), "0");
+			put((k + "Center").c_str(), num(m.center));
+			put((k + "Range").c_str(), num(m.range));
+		};
+		axis("Roll", a_roll);
+		axis("Pitch", a_pitch);
+		axis("Yaw", a_yaw);
+		axis("Throttle", a_throttle);
+		put("FireSwitch", SwitchText(a_fire));
+		put("DetonateSwitch", SwitchText(a_detonate));
+		WritePrivateProfileStringA("Calibration", "Done", "1", g_calPath.c_str());
+
+		auto keepDeadband = [](AxisMap m, const AxisMap& old) { m.invert = false; m.deadband = old.deadband; return m; };
+		c.roll = keepDeadband(a_roll, c.roll);
+		c.pitch = keepDeadband(a_pitch, c.pitch);
+		c.yaw = keepDeadband(a_yaw, c.yaw);
+		c.throttle = keepDeadband(a_throttle, c.throttle);
+		c.fire = a_fire;
+		c.detonate = a_detonate;
+		c.calibrate = false;
+		c.calibrated = true;
+	}
+
 	void LoadConfig(const std::string& ini)
 	{
 		auto& c = GetConfig();
+		g_calPath = ini;
+		if (auto dot = g_calPath.rfind(".ini"); dot != std::string::npos)
+			g_calPath.insert(dot, "_Calibration");
 
 		c.joystickName = ReadStr(ini, "Input", "JoystickName", c.joystickName);
 		c.joystickIndex = ReadI(ini, "Input", "JoystickIndex", c.joystickIndex);
 		c.allowGamepadFallback = ReadB(ini, "Input", "AllowGamepadFallback", c.allowGamepadFallback);
 		c.debugInput = ReadB(ini, "Input", "DebugInput", c.debugInput);
+		c.calibrate = ReadB(ini, "Input", "Calibrate", c.calibrate);
 		c.roll = ReadAxis(ini, "Roll", c.roll);
 		c.pitch = ReadAxis(ini, "Pitch", c.pitch);
 		c.throttle = ReadAxis(ini, "Throttle", c.throttle);
@@ -148,6 +219,13 @@ namespace sf
 		c.campfireForm = ReadStr(ini, "SlowBlink", "CampfireForm", c.campfireForm);
 		c.cookingSpitForm = ReadStr(ini, "SlowBlink", "CookingSpitForm", c.cookingSpitForm);
 		c.invertCameraQuat = ReadB(ini, "Camera", "InvertCameraQuat", c.invertCameraQuat);
+
+		// The wizard's result overrides the stick/switch mapping above.
+		if (ReadB(g_calPath, "Calibration", "Done", false)) {
+			LoadInput(c, g_calPath);
+			c.roll.invert = c.pitch.invert = c.yaw.invert = c.throttle.invert = false;
+			c.calibrated = true;
+		}
 		c.showSticks = ReadB(ini, "Camera", "ShowSticks", c.showSticks);
 	}
 }

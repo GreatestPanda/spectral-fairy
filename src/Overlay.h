@@ -3,6 +3,8 @@
 // Styled after Skyrim's enemy health bar under the compass: a thin bar with pointed
 // ends that drains toward the centre, with the name above it. Std-only header.
 
+#include <string>
+
 namespace sf::overlay
 {
 	struct Gauge
@@ -19,6 +21,10 @@ namespace sf::overlay
 		bool showSticks{ true };
 		float roll{ 0 }, pitch{ 0 }, yaw{ 0 };  // -1..1 (pitch +1 = stick forward)
 		float throttle{ 0 };                    // 0..1
+
+		// Calibration wizard prompt (empty = none) and its hold progress 0..1.
+		std::string prompt;
+		float promptProgress{ 0 };
 	};
 
 	// a_swapChain: IDXGISwapChain*, a_device: ID3D11Device*. Safe to call once at startup.

@@ -21,6 +21,10 @@ namespace sf
 		int index{ 0 };       // 0=X 1=Y 2=Z 3=Rx 4=Ry 5=Rz 6=Slider1 7=Slider2 (DirectInput)
 		bool invert{ false };
 		double deadband{ 0.01 };
+		// Calibration: value = (raw - center) / range.  Sticks: center = rest, range = full-deflection
+		// offset (sign = direction).  Throttle: center = raw at bottom, range = top - bottom (0..1 out).
+		double center{ 0.0 };
+		double range{ 1.0 };
 	};
 
 	struct Config
@@ -30,10 +34,12 @@ namespace sf
 		int joystickIndex{ -1 };        // -1 = pick by name, else winmm id 0..15
 		bool allowGamepadFallback{ false };  // true = fly with the Deck's sticks if no radio
 		bool debugInput{ false };
+		bool calibrate{ false };        // run the calibration wizard on the next cast
+		bool calibrated{ false };       // set once SpectralFairy_Calibration.ini exists
 
 		AxisMap roll{ 0, false };
 		AxisMap pitch{ 1, true };       // most radios report stick-forward as negative Y
-		AxisMap throttle{ 2, false };
+		AxisMap throttle{ 2, false, 0.0, -1.0, 2.0 };
 		AxisMap yaw{ 3, false };
 
 		SwitchSource arm{};             // none = auto-arm once throttle is low
@@ -80,4 +86,9 @@ namespace sf
 	Config& GetConfig();
 	// Loads the INI at the given path. Missing keys keep their defaults.
 	void LoadConfig(const std::string& iniPath);
+
+	// Writes the wizard's result to SpectralFairy_Calibration.ini (never touched by the installer)
+	// and applies it to the live config.
+	void SaveCalibration(const AxisMap& a_roll, const AxisMap& a_pitch, const AxisMap& a_yaw, const AxisMap& a_throttle,
+		const SwitchSource& a_fire, const SwitchSource& a_detonate);
 }

@@ -40,6 +40,7 @@ namespace sf::drone
 			RE::BSTSmartPointer<RE::TESCameraState> prevCamState{};
 			int ticks{ 0 };
 			double logTimer{ 0 };
+			bool calibrating{ false };
 			clock::time_point lastTick{};
 			RE::NiQuaternion camQ{};
 			RE::NiPoint3 camPos{};
@@ -89,12 +90,189 @@ namespace sf::drone
 		{
 			if (m.index < 0 || m.index >= input::kNumAxes)
 				return 0.0;
-			double v = s.axes[m.index];
+			double v = std::clamp((s.axes[m.index] - m.center) / m.range, -1.0, 1.0);
 			if (m.invert)
 				v = -v;
 			if (deadband && std::fabs(v) < m.deadband)
 				v = 0.0;
 			return v;
+		}
+
+		double ReadThrottle(const input::RawState& s, const AxisMap& m)
+		{
+			if (m.index < 0 || m.index >= input::kNumAxes)
+				return 0.0;
+			double t = std::clamp((s.axes[m.index] - m.center) / m.range, 0.0, 1.0);
+			return m.invert ? 1.0 - t : t;
+		}
+
+		// ---------------- calibration wizard ----------------
+		// Each step: wait for one input to move well away from rest, hold it there, record it,
+		// then wait for it to come back.
+		struct Calibration
+		{
+			enum Step { kRest, kThrottle, kYaw, kPitch, kRoll, kFire, kDetonate, kDone };
+			Step step{ kRest };
+			bool releasing{ false };
+			double timer{ 0 };
+			double hold{ 0 };
+			int found{ -1 };        // axis index, or 100 + button index
+			double sum[input::kNumAxes]{};
+			int samples{ 0 };
+			double rest[input::kNumAxes]{};
+			std::uint32_t restButtons{ 0 };
+			bool used[input::kNumAxes]{};
+			AxisMap roll{}, pitch{}, yaw{}, throttle{};
+			SwitchSource fire{}, detonate{};
+		};
+		Calibration g_cal;
+
+		const char* CalPrompt(const Calibration& c)
+		{
+			if (c.releasing) {
+				switch (c.step) {
+				case Calibration::kThrottle:
+					return "Got it. Now bring the THROTTLE back DOWN";
+				case Calibration::kFire:
+				case Calibration::kDetonate:
+					return "Got it. Flip that switch back OFF";
+				default:
+					return "Got it. Let the stick return to CENTRE";
+				}
+			}
+			switch (c.step) {
+			case Calibration::kRest:
+				return "Radio calibration: throttle all the way DOWN, let go of the other stick";
+			case Calibration::kThrottle:
+				return "Push the THROTTLE (left stick) all the way UP and hold";
+			case Calibration::kYaw:
+				return "Push the LEFT stick fully RIGHT and hold";
+			case Calibration::kPitch:
+				return "Push the RIGHT stick fully FORWARD (up) and hold";
+			case Calibration::kRoll:
+				return "Push the RIGHT stick fully RIGHT and hold";
+			case Calibration::kFire:
+				return "Flip your ICE SPIKE switch (SD) ON - or wait to skip";
+			case Calibration::kDetonate:
+				return "Flip your DETONATE / TELEPORT switch ON - or wait to skip";
+			default:
+				return "Calibration saved!";
+			}
+		}
+
+		// Returns true when calibration has finished.
+		bool RunCalibration(const input::RawState& in, double dt)
+		{
+			auto& c = g_cal;
+			c.timer += dt;
+
+			if (c.step == Calibration::kRest) {
+				if (c.timer < 1.0)
+					return false;  // give them a moment to read the prompt
+				for (int i = 0; i < input::kNumAxes; ++i)
+					c.sum[i] += in.axes[i];
+				if (++c.samples >= 90) {  // ~1.5 s of samples
+					for (int i = 0; i < input::kNumAxes; ++i)
+						c.rest[i] = c.sum[i] / c.samples;
+					c.restButtons = in.buttons;
+					c.step = Calibration::kThrottle;
+					c.timer = 0;
+				}
+				return false;
+			}
+
+			const bool isSwitch = c.step == Calibration::kFire || c.step == Calibration::kDetonate;
+
+			if (c.releasing) {
+				bool back = true;
+				if (c.found >= 100)
+					back = !(in.buttons & (1u << (c.found - 100)));
+				else if (c.found >= 0)
+					back = std::fabs(in.axes[c.found] - c.rest[c.found]) < 0.25;
+				if (back || c.timer > 8.0) {
+					c.releasing = false;
+					c.found = -1;
+					c.hold = 0;
+					c.timer = 0;
+					c.step = static_cast<Calibration::Step>(c.step + 1);
+				}
+				return c.step == Calibration::kDone;
+			}
+
+			// Find the input that moved the most from rest (axes not yet used, or new buttons).
+			int best = -1;
+			double bestDelta = 0.5;
+			for (int i = 0; i < input::kNumAxes; ++i) {
+				if (c.used[i])
+					continue;
+				const double d = std::fabs(in.axes[i] - c.rest[i]);
+				if (d > bestDelta) {
+					bestDelta = d;
+					best = i;
+				}
+			}
+			const std::uint32_t newButtons = in.buttons & ~c.restButtons;
+			if (best < 0 && isSwitch && newButtons) {
+				for (int b = 0; b < 32; ++b)
+					if (newButtons & (1u << b)) {
+						best = 100 + b;
+						break;
+					}
+			}
+
+			if (best != c.found) {
+				c.found = best;
+				c.hold = 0;
+			} else if (best >= 0) {
+				c.hold += dt;
+			}
+
+			if (best >= 0 && c.hold >= 0.8) {
+				const double v = best < 100 ? in.axes[best] : 1.0;
+				switch (c.step) {
+				case Calibration::kThrottle:
+					c.throttle = { best, false, 0.01, c.rest[best], v - c.rest[best] };
+					break;
+				case Calibration::kYaw:
+					c.yaw = { best, false, 0.01, c.rest[best], v - c.rest[best] };
+					break;
+				case Calibration::kPitch:
+					c.pitch = { best, false, 0.01, c.rest[best], v - c.rest[best] };
+					break;
+				case Calibration::kRoll:
+					c.roll = { best, false, 0.01, c.rest[best], v - c.rest[best] };
+					break;
+				case Calibration::kFire:
+				case Calibration::kDetonate:
+					{
+						SwitchSource s{};
+						if (best >= 100) {
+							s.kind = SwitchSource::Kind::kButton;
+							s.index = best - 100;
+						} else {
+							s.kind = SwitchSource::Kind::kAxis;
+							s.index = best;
+							s.invert = v < c.rest[best];
+						}
+						(c.step == Calibration::kFire ? c.fire : c.detonate) = s;
+						break;
+					}
+				default:
+					break;
+				}
+				if (best < 100)
+					c.used[best] = true;
+				c.releasing = true;
+				c.timer = 0;
+				return false;
+			}
+
+			if (isSwitch && c.timer > 7.0 && c.found < 0) {  // skipped
+				c.timer = 0;
+				c.hold = 0;
+				c.step = static_cast<Calibration::Step>(c.step + 1);
+			}
+			return c.step == Calibration::kDone;
 		}
 
 		bool ReadSwitch(const input::RawState& s, const SwitchSource& sw)
@@ -390,7 +568,7 @@ namespace sf::drone
 				sticks.roll = ReadAxis(in, cfg.roll);
 				sticks.pitch = ReadAxis(in, cfg.pitch);
 				sticks.yaw = ReadAxis(in, cfg.yaw);
-				sticks.throttle = std::clamp((ReadAxis(in, cfg.throttle, false) + 1.0) * 0.5, 0.0, 1.0);
+				sticks.throttle = ReadThrottle(in, cfg.throttle);
 				if (in.isGamepad) {
 					detonate = (in.buttons & kPadRB) != 0;
 					abort = (in.buttons & kPadLB) != 0;
@@ -410,6 +588,33 @@ namespace sf::drone
 						in.connected ? in.deviceName : "NO INPUT", in.axes[0], in.axes[1], in.axes[2], in.axes[3],
 						in.axes[4], in.axes[5], in.axes[6], in.axes[7], in.buttons));
 				}
+			}
+
+			// Radio calibration wizard: the fairy holds still until it's done.
+			if (g.calibrating) {
+				if (auto body = g.body.get())
+					if (auto root = body->Get3D())
+						root->GetFlags().set(RE::NiAVObject::Flag::kHidden);
+				const bool done = in.connected && RunCalibration(in, a_dt);
+				overlay::Gauge cg{};
+				cg.visible = true;
+				cg.kind = static_cast<int>(g.kind);
+				cg.fraction = 1.0f;
+				cg.secondsLeft = static_cast<float>(cfg.maxFlightSeconds);
+				cg.showSticks = false;
+				cg.prompt = in.connected ? CalPrompt(g_cal) : "Radio not responding - check the connection";
+				cg.promptProgress = g_cal.step == Calibration::kRest ? std::clamp(g_cal.samples / 90.0f, 0.0f, 1.0f) :
+				                                                       std::clamp(static_cast<float>(g_cal.hold / 0.8), 0.0f, 1.0f);
+				overlay::SetGauge(cg);
+				if (done) {
+					SaveCalibration(g_cal.roll, g_cal.pitch, g_cal.yaw, g_cal.throttle, g_cal.fire, g_cal.detonate);
+					SKSE::log::info("Calibrated: thr axis {} ({:.2f}..{:+.2f}) yaw {} pitch {} roll {}", g_cal.throttle.index,
+						g_cal.throttle.center, g_cal.throttle.range, g_cal.yaw.index, g_cal.pitch.index, g_cal.roll.index);
+					g.calibrating = false;
+					Notify("Radio calibrated. Fly!");
+				}
+				UpdateCameraPose();
+				return;
 			}
 
 			// Armed from the moment it's summoned: it flies on whatever the sticks say.
@@ -579,6 +784,8 @@ namespace sf::drone
 			g.armSwitchPrev = false;
 			g.ticks = 0;
 			g.logTimer = 0;
+			g.calibrating = cfg.calibrate || !cfg.calibrated;
+			g_cal = {};
 			g.lastTick = clock::now();
 			UpdateCameraPose();
 

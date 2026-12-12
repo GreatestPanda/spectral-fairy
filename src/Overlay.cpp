@@ -153,6 +153,28 @@ namespace sf::overlay
 			Gimbal(dl, W * 0.5f + gap + half, cy, half, g.roll, g.pitch, dot, scale);
 		}
 
+		// Calibration prompt: large centred text with a thin hold-progress bar under it.
+		void DrawPrompt(const Gauge& g, float W, float H)
+		{
+			auto* dl = ImGui::GetForegroundDrawList();
+			auto* font = ImGui::GetFont();
+			const float scale = H / 1080.0f;
+			const float size = std::max(18.0f, 34.0f * scale);
+			const float y = H * 0.40f;
+			const ImVec2 sz = font->CalcTextSizeA(size, FLT_MAX, 0.0f, g.prompt.c_str());
+			const float pad = 18.0f * scale;
+			dl->AddRectFilled({ W * 0.5f - sz.x * 0.5f - pad, y - pad }, { W * 0.5f + sz.x * 0.5f + pad, y + sz.y + pad * 1.8f },
+				IM_COL32(0, 0, 0, 170), 6.0f * scale);
+			CenteredText(dl, font, size, W * 0.5f, y, kText, g.prompt.c_str());
+			const float half = std::max(60.0f, sz.x * 0.35f);
+			const float by = y + sz.y + pad * 0.9f;
+			BarShape(dl, W * 0.5f, by, half, std::max(5.0f, 8.0f * scale), kBack, true);
+			const float p = std::clamp(g.promptProgress, 0.0f, 1.0f);
+			if (p > 0.0f)
+				BarShape(dl, W * 0.5f, by, std::max(8.0f * scale, half * p), std::max(4.0f, 6.0f * scale),
+					kStyles[std::clamp(g.kind, 0, 2)].fill, true);
+		}
+
 		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_self, UINT a_sync, UINT a_flags)
 		{
 			Gauge g;
@@ -190,6 +212,8 @@ namespace sf::overlay
 						DrawGauge(g, io.DisplaySize.x, io.DisplaySize.y, static_cast<float>(ImGui::GetTime()));
 						if (g.showSticks)
 							DrawSticks(g, io.DisplaySize.x, io.DisplaySize.y);
+						if (!g.prompt.empty())
+							DrawPrompt(g, io.DisplaySize.x, io.DisplaySize.y);
 						ImGui::Render();
 
 						ID3D11RenderTargetView* oldRtv = nullptr;
