@@ -350,7 +350,9 @@ namespace sf::drone
 			UpdateCameraPose();
 
 			g.phase = Phase::kFlying;
+			SKSE::log::info("Entering drone camera");
 			cam->ToggleFreeCameraMode(false);
+			SKSE::log::info("Drone camera active");
 
 			input::RawState probe{};
 			input::Poll({ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback }, probe);

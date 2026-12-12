@@ -51,10 +51,10 @@ namespace sf
 		double launchHeightMeters{ 2.2 };
 		double launchForwardMeters{ 1.0 };
 		std::string payloadSpell{ "Skyrim.esm|0x01C789" };  // vanilla Fireball
-		bool giveSpellOnLoad{ false };  // normally SlowBlink teaches it
+		bool giveSpellOnLoad{ true };   // testing: spell given directly (SlowBlink disabled)
 
 		// --- SlowBlink encounter ---
-		bool slowBlinkEnabled{ true };
+		bool slowBlinkEnabled{ false };  // off until the encounter is reworked
 		std::string slowBlinkLocation{ "Riverwood" };      // camp appears on first arrival here
 		double slowBlinkDistanceFeet{ 60.0 };
 		double slowBlinkSideFeet{ 35.0 };                  // + = right of the road, - = left

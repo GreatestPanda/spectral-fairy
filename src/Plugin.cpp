@@ -59,6 +59,7 @@ namespace
 		{
 			if (a_event && g_spell && a_event->spell == g_spell->GetFormID() && a_event->object &&
 				a_event->object.get() == RE::PlayerCharacter::GetSingleton()) {
+				SKSE::log::info("Spectral Fairy cast by player");
 				sf::drone::RequestLaunch();
 			}
 			return RE::BSEventNotifyControl::kContinue;
@@ -95,14 +96,22 @@ namespace
 				sf::drone::SetPayload(payloadSpell);
 
 				sf::drone::InstallHooks();
-				sf::encounter::Init(g_spell);
+				if (sf::GetConfig().slowBlinkEnabled)
+					sf::encounter::Init(g_spell);
+				else
+					SKSE::log::info("SlowBlink disabled; spell is given on load");
 				RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink<RE::TESSpellCastEvent>(SpellCastSink::Get());
 				SKSE::log::info("Spectral Fairy ready");
 				break;
 			}
+		case SKSE::MessagingInterface::kPreLoadGame:
+			SKSE::log::info("Save is loading...");
+			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:
+			SKSE::log::info("Game loaded (type {}), giving spell if needed", a_msg->type);
 			GiveSpell();
+			SKSE::log::info("Load handling done");
 			break;
 		default:
 			break;
