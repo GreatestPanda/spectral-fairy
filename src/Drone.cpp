@@ -55,7 +55,7 @@ namespace sf::drone
 
 		void Notify(const std::string& msg)
 		{
-			RE::DebugNotification(msg.c_str());
+			RE::SendHUDMessage::ShowHUDMessage(msg.c_str());
 			SKSE::log::info("{}", msg);
 		}
 
@@ -98,7 +98,7 @@ namespace sf::drone
 			RE::bhkPickData pick{};
 			pick.rayInput.from = RE::hkVector4(a_from.x * s, a_from.y * s, a_from.z * s, 0.0f);
 			pick.rayInput.to = RE::hkVector4(a_to.x * s, a_to.y * s, a_to.z * s, 0.0f);
-			pick.rayInput.filterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
 
 			if (!world->PickObject(pick) && !pick.rayOutput.HasHit())
 				return false;

@@ -115,7 +115,7 @@ namespace sf::encounter
 			RE::bhkPickData pick{};
 			pick.rayInput.from = RE::hkVector4(a_at.x * s, a_at.y * s, (a_at.z + 1500.0f) * s, 0.0f);
 			pick.rayInput.to = RE::hkVector4(a_at.x * s, a_at.y * s, (a_at.z - 3000.0f) * s, 0.0f);
-			pick.rayInput.filterInfo = static_cast<std::uint32_t>(RE::COL_LAYER::kLOS);
+			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
 			world->PickObject(pick);
 			if (!pick.rayOutput.HasHit())
 				return a_fallback;
@@ -286,7 +286,7 @@ namespace sf::encounter
 						return;
 					RE::DebugMessageBox(kIntro);
 					p->AddSpell(g_spell);
-					RE::DebugNotification("Spell learned: Spectral Fairy");
+					RE::SendHUDMessage::ShowHUDMessage("Spell learned: Spectral Fairy");
 				});
 				return RE::BSEventNotifyControl::kContinue;
 			}

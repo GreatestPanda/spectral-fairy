@@ -42,10 +42,11 @@ curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/t
 The installer finds Skyrim (internal drive or SD card), installs the mod, enables `SpectralFairy.esp`,
 makes Steam's Play button start SKSE, and tells you if anything is missing. You install two things yourself in a browser:
 
-1. **SKSE64** from skse.silverlock.org: *Current Anniversary Edition build* (for Steam game version 1.6.1170).
+1. **SKSE64**: the **Steam** Anniversary Edition build for your game version (Steam is on 1.7.104 → SKSE 2.3.1,
+   linked from skse.silverlock.org to Nexus Mods). Not the GOG build.
    Copy `skse64_loader.exe` and the `skse64_*.dll` files into the game folder the installer prints.
-2. **Address Library for SKSE Plugins** (Nexus Mods): *All in one (Anniversary Edition)*.
-   Copy the `versionlib-*.bin` files into `Data/SKSE/Plugins/`.
+2. **Address Library for SKSE Plugins** (Nexus Mods): the Anniversary Edition file covering your game version.
+   Copy `versionlib-1-7-104-0.bin` (for 1.7.104) into `Data/SKSE/Plugins/`. The installer tells you the exact name.
 
 Run the installer again after that, and again whenever you want the newest build. Your INI edits are kept.
 

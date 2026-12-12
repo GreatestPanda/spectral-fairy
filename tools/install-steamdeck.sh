@@ -36,7 +36,15 @@ done
 GAME="$LIB/steamapps/common/Skyrim Special Edition"
 DATA="$GAME/Data"
 PFX="$LIB/steamapps/compatdata/$APPID/pfx"
-ok "Game: $GAME"
+GAMEVER="$(python3 - "$GAME/SkyrimSE.exe" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+i = d.find(struct.pack('<I', 0xFEEF04BD))
+ms, ls = struct.unpack_from('<II', d, i + 8) if i >= 0 else (0, 0)
+print(f"{ms >> 16}.{ms & 0xffff}.{ls >> 16}") if i >= 0 else print("unknown")
+PY
+)"
+ok "Game: $GAME (version $GAMEVER)"
 
 # --- 2. download + copy the mod --------------------------------------------
 say "Downloading the latest Spectral Fairy build"
@@ -95,23 +103,23 @@ if [[ -f "$GAME/skse64_loader.exe" ]]; then
 else
 	MISSING=1
 	warn "SKSE is not installed."
-	warn "  1. In a browser, open https://skse.silverlock.org"
-	warn "  2. Download 'Current Anniversary Edition build' (for game version 1.6.1170)"
-	warn "  3. Open the .7z in Dolphin/Ark and copy skse64_loader.exe and the skse64_*.dll files into:"
+	warn "  1. In a browser, open https://skse.silverlock.org and use the STEAM Anniversary Edition link"
+	warn "     (for game version $GAMEVER; not the GOG build)"
+	warn "  2. Open the archive in Dolphin/Ark and copy skse64_loader.exe and the skse64_*.dll files into:"
 	warn "     $GAME"
-	warn "  4. Run this installer again"
+	warn "  3. Run this installer again"
 fi
 
 # --- 5. Address Library ----------------------------------------------------
 say "Checking Address Library for SKSE Plugins"
-if compgen -G "$DATA/SKSE/Plugins/versionlib-*.bin" >/dev/null || compgen -G "$DATA/SKSE/Plugins/version-*.bin" >/dev/null; then
-	ok "Address Library found"
+if [[ -f "$DATA/SKSE/Plugins/versionlib-${GAMEVER//./-}-0.bin" || -f "$DATA/SKSE/Plugins/version-${GAMEVER//./-}-0.bin" ]]; then
+	ok "Address Library found for $GAMEVER"
 else
 	MISSING=1
 	warn "Address Library is not installed."
 	warn "  1. In a browser, open https://www.nexusmods.com/skyrimspecialedition/mods/32444 (free account needed)"
-	warn "  2. Files tab: download 'All in one (Anniversary Edition)'"
-	warn "  3. From the archive, copy the versionlib-*.bin files into:"
+	warn "  2. Files tab: download the Anniversary Edition file that covers game version $GAMEVER"
+	warn "  3. From the archive, copy versionlib-${GAMEVER//./-}-0.bin into:"
 	warn "     $DATA/SKSE/Plugins/"
 fi
 
