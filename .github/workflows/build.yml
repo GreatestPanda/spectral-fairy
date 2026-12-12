@@ -10,7 +10,7 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Flight model unit tests
         shell: bash
@@ -32,7 +32,7 @@ jobs:
       - name: Build
         run: cmake --build --preset release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SpectralFairy
           path: dist/

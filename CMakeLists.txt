@@ -33,6 +33,9 @@ add_commonlibsse_plugin(
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
+# These use <Windows.h> directly and don't need CommonLib
+set_source_files_properties(src/Config.cpp src/Input.cpp src/FlightModel.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_link_libraries(${PROJECT_NAME} PRIVATE winmm xinput)
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 
