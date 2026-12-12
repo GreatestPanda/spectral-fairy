@@ -18,7 +18,7 @@ namespace sf
 
 	struct AxisMap
 	{
-		int index{ 0 };       // 0=X 1=Y 2=Z 3=R 4=U 5=V (winmm order)
+		int index{ 0 };       // 0=X 1=Y 2=Z 3=Rx 4=Ry 5=Rz 6=Slider1 7=Slider2 (DirectInput)
 		bool invert{ false };
 		double deadband{ 0.01 };
 	};
@@ -28,7 +28,7 @@ namespace sf
 		// --- Input ---
 		std::string joystickName{ "EdgeTX,OpenTX,ExpressLRS,ELRS,RadioMaster,Jumper,BetaFPV,TBS" };
 		int joystickIndex{ -1 };        // -1 = pick by name, else winmm id 0..15
-		bool allowGamepadFallback{ true };
+		bool allowGamepadFallback{ false };  // true = fly with the Deck's sticks if no radio
 		bool debugInput{ false };
 
 		AxisMap roll{ 0, false };

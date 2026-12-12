@@ -61,7 +61,7 @@ namespace sf::drone
 
 		double ReadAxis(const input::RawState& s, const AxisMap& m, bool deadband = true)
 		{
-			if (m.index < 0 || m.index > 5)
+			if (m.index < 0 || m.index >= input::kNumAxes)
 				return 0.0;
 			double v = s.axes[m.index];
 			if (m.invert)
@@ -77,7 +77,7 @@ namespace sf::drone
 			case SwitchSource::Kind::kButton:
 				return sw.index >= 0 && sw.index < 32 && ((s.buttons >> sw.index) & 1u);
 			case SwitchSource::Kind::kAxis:
-				if (sw.index < 0 || sw.index > 5)
+				if (sw.index < 0 || sw.index >= input::kNumAxes)
 					return false;
 				return sw.invert ? s.axes[sw.index] < -0.5 : s.axes[sw.index] > 0.5;
 			default:
@@ -236,9 +236,9 @@ namespace sf::drone
 				g.debugTimer += a_dt;
 				if (g.debugTimer > 1.0) {
 					g.debugTimer = 0;
-					Notify(std::format("{} X{:+.2f} Y{:+.2f} Z{:+.2f} R{:+.2f} U{:+.2f} V{:+.2f} btn{:08X}",
+					Notify(std::format("{} | 0:{:+.2f} 1:{:+.2f} 2:{:+.2f} 3:{:+.2f} 4:{:+.2f} 5:{:+.2f} 6:{:+.2f} 7:{:+.2f} | btn {:08X}",
 						in.connected ? in.deviceName : "NO INPUT", in.axes[0], in.axes[1], in.axes[2], in.axes[3],
-						in.axes[4], in.axes[5], in.buttons));
+						in.axes[4], in.axes[5], in.axes[6], in.axes[7], in.buttons));
 				}
 			}
 
@@ -334,6 +334,20 @@ namespace sf::drone
 			}
 
 			const auto& cfg = GetConfig();
+
+			// Find the radio first: no radio, no fairy (never fly on the Deck's own sticks by accident).
+			input::Reset();
+			input::RawState probe{};
+			const input::Selector sel{ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback };
+			for (int i = 0; i < 3 && !probe.connected; ++i)
+				input::Poll(sel, probe);
+			for (const auto& j : input::ListJoysticks())
+				SKSE::log::info("Controller {}", j);
+			if (!probe.connected) {
+				Notify("Spectral Fairy: no radio found. Connect it, then cast again.");
+				return;
+			}
+
 			const float yaw = player->GetAngleZ();  // Skyrim heading: clockwise from north (+Y)
 			const RE::NiPoint3 fwd{ std::sin(yaw), std::cos(yaw), 0.0f };
 			const RE::NiPoint3 start = player->GetPosition() + fwd * static_cast<float>(cfg.launchForwardMeters * kUnitsPerMeter) +
@@ -354,12 +368,7 @@ namespace sf::drone
 			cam->ToggleFreeCameraMode(false);
 			SKSE::log::info("Drone camera active");
 
-			input::RawState probe{};
-			input::Poll({ cfg.joystickName, cfg.joystickIndex, cfg.allowGamepadFallback }, probe);
-			if (!probe.connected)
-				Notify("Spectral Fairy: no radio or gamepad found (see SpectralFairy.log)");
-			else
-				Notify(std::format("Spectral Fairy summoned ({}). Throttle down to arm.", probe.deviceName));
+			Notify(std::format("Spectral Fairy summoned ({}). Throttle down to arm.", probe.deviceName));
 		}
 
 		struct FreeCameraHooks
@@ -421,7 +430,7 @@ namespace sf::drone
 		FreeCameraHooks::Install();
 		SKSE::log::info("Free camera hooks installed");
 		for (const auto& j : input::ListJoysticks())
-			SKSE::log::info("Joystick {}", j);
+			SKSE::log::info("Controller {}", j);
 	}
 
 	void SetPayload(RE::SpellItem* a_spell) { g_payload = a_spell; }

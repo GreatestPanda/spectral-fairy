@@ -2,9 +2,10 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#define DIRECTINPUT_VERSION 0x0800
 #include <Windows.h>
-#include <mmsystem.h>
 #include <Xinput.h>
+#include <dinput.h>
 
 #include <algorithm>
 #include <cctype>
@@ -15,12 +16,18 @@ namespace sf::input
 {
 	namespace
 	{
-		struct Selected
+		struct Found
 		{
-			int id{ -1 };
-			JOYCAPSA caps{};
-			std::chrono::steady_clock::time_point lastScan{};
-		} g_sel;
+			GUID guid{};
+			std::string name;
+			DWORD axes{ 0 };
+			DWORD buttons{ 0 };
+		};
+
+		IDirectInput8A* g_di{ nullptr };
+		IDirectInputDevice8A* g_dev{ nullptr };
+		std::string g_devName;
+		std::chrono::steady_clock::time_point g_lastScan{};
 
 		std::string Lower(std::string s)
 		{
@@ -31,7 +38,7 @@ namespace sf::input
 		bool NameMatches(const std::string& name, const std::string& list)
 		{
 			if (list.empty())
-				return true;
+				return false;
 			const auto lname = Lower(name);
 			std::stringstream ss(list);
 			std::string token;
@@ -44,44 +51,140 @@ namespace sf::input
 			return false;
 		}
 
-		double Norm(DWORD v, UINT lo, UINT hi)
+		// The Deck's built-in controller and Steam's virtual pads must never be taken for the radio.
+		bool LooksLikeGamepad(const std::string& name)
 		{
-			if (hi <= lo)
-				return 0.0;
-			const double t = (static_cast<double>(v) - lo) / (static_cast<double>(hi) - lo);
-			return std::clamp(t * 2.0 - 1.0, -1.0, 1.0);
+			const auto n = Lower(name);
+			for (const char* kw : { "steam", "valve", "xbox", "x-box", "controller", "gamepad", "dualsense", "dualshock" })
+				if (n.find(kw) != std::string::npos)
+					return true;
+			return false;
 		}
 
-		int FindJoystick(const Selector& sel, JOYCAPSA& capsOut)
+		bool EnsureDI()
 		{
-			const UINT n = joyGetNumDevs();
-			int fallback = -1;
-			for (UINT id = 0; id < n && id < 16; ++id) {
-				JOYINFOEX info{ sizeof(JOYINFOEX), JOY_RETURNALL };
-				if (joyGetPosEx(id, &info) != JOYERR_NOERROR)
-					continue;  // not plugged in
-				JOYCAPSA caps{};
-				if (joyGetDevCapsA(id, &caps, sizeof(caps)) != JOYERR_NOERROR)
-					continue;
-				if (sel.index >= 0) {
-					if (static_cast<int>(id) == sel.index) {
-						capsOut = caps;
-						return static_cast<int>(id);
-					}
-					continue;
-				}
-				if (NameMatches(caps.szPname, sel.nameContains)) {
-					capsOut = caps;
-					return static_cast<int>(id);
-				}
-				// Remember the first device with >= 4 axes as a last resort
-				if (fallback < 0 && caps.wNumAxes >= 4) {
-					fallback = static_cast<int>(id);
-					capsOut = caps;
-				}
-			}
-			return fallback;
+			if (g_di)
+				return true;
+			return SUCCEEDED(DirectInput8Create(GetModuleHandleA(nullptr), DIRECTINPUT_VERSION, IID_IDirectInput8A,
+				reinterpret_cast<void**>(&g_di), nullptr));
 		}
+
+		std::vector<Found> Enumerate()
+		{
+			std::vector<Found> list;
+			if (!EnsureDI())
+				return list;
+			g_di->EnumDevices(
+				DI8DEVCLASS_GAMECTRL,
+				[](LPCDIDEVICEINSTANCEA a_inst, LPVOID a_ctx) -> BOOL {
+					auto& out = *static_cast<std::vector<Found>*>(a_ctx);
+					Found f{ a_inst->guidInstance, a_inst->tszProductName };
+					IDirectInputDevice8A* dev = nullptr;
+					if (SUCCEEDED(g_di->CreateDevice(a_inst->guidInstance, &dev, nullptr))) {
+						DIDEVCAPS caps{ sizeof(DIDEVCAPS) };
+						if (SUCCEEDED(dev->GetCapabilities(&caps))) {
+							f.axes = caps.dwAxes;
+							f.buttons = caps.dwButtons;
+						}
+						dev->Release();
+					}
+					out.push_back(std::move(f));
+					return DIENUM_CONTINUE;
+				},
+				&list, DIEDFL_ATTACHEDONLY);
+			return list;
+		}
+
+		HWND GameWindow()
+		{
+			struct Ctx
+			{
+				DWORD pid;
+				HWND hwnd;
+			} ctx{ GetCurrentProcessId(), nullptr };
+			EnumWindows(
+				[](HWND h, LPARAM p) -> BOOL {
+					auto& c = *reinterpret_cast<Ctx*>(p);
+					DWORD pid = 0;
+					GetWindowThreadProcessId(h, &pid);
+					if (pid == c.pid && IsWindowVisible(h) && !GetWindow(h, GW_OWNER)) {
+						c.hwnd = h;
+						return FALSE;
+					}
+					return TRUE;
+				},
+				reinterpret_cast<LPARAM>(&ctx));
+			return ctx.hwnd;
+		}
+
+		void Close()
+		{
+			if (g_dev) {
+				g_dev->Unacquire();
+				g_dev->Release();
+				g_dev = nullptr;
+			}
+			g_devName.clear();
+		}
+
+		bool Open(const Found& a_found)
+		{
+			IDirectInputDevice8A* dev = nullptr;
+			if (FAILED(g_di->CreateDevice(a_found.guid, &dev, nullptr)))
+				return false;
+			if (FAILED(dev->SetDataFormat(&c_dfDIJoystick2))) {
+				dev->Release();
+				return false;
+			}
+			if (HWND hwnd = GameWindow())
+				dev->SetCooperativeLevel(hwnd, DISCL_BACKGROUND | DISCL_NONEXCLUSIVE);
+
+			DIPROPRANGE range{};
+			range.diph.dwSize = sizeof(DIPROPRANGE);
+			range.diph.dwHeaderSize = sizeof(DIPROPHEADER);
+			range.diph.dwHow = DIPH_DEVICE;
+			range.diph.dwObj = 0;
+			range.lMin = -1000;
+			range.lMax = 1000;
+			dev->SetProperty(DIPROP_RANGE, &range.diph);
+
+			DIPROPDWORD dz{};
+			dz.diph.dwSize = sizeof(DIPROPDWORD);
+			dz.diph.dwHeaderSize = sizeof(DIPROPHEADER);
+			dz.diph.dwHow = DIPH_DEVICE;
+			dz.dwData = 0;  // we apply our own deadband
+			dev->SetProperty(DIPROP_DEADZONE, &dz.diph);
+
+			dev->Acquire();
+			g_dev = dev;
+			g_devName = a_found.name;
+			return true;
+		}
+
+		void Select(const Selector& sel)
+		{
+			const auto list = Enumerate();
+			const Found* pick = nullptr;
+			if (sel.index >= 0 && sel.index < static_cast<int>(list.size())) {
+				pick = &list[sel.index];
+			} else {
+				for (auto& f : list)
+					if (NameMatches(f.name, sel.nameContains)) {
+						pick = &f;
+						break;
+					}
+				if (!pick)  // any non-gamepad controller (a radio with an unexpected name)
+					for (auto& f : list)
+						if (!LooksLikeGamepad(f.name) && f.axes >= 4) {
+							pick = &f;
+							break;
+						}
+			}
+			if (pick)
+				Open(*pick);
+		}
+
+		double Norm(LONG v) { return std::clamp(v / 1000.0, -1.0, 1.0); }
 
 		bool PollGamepad(RawState& out)
 		{
@@ -91,7 +194,7 @@ namespace sf::input
 					continue;
 				const auto& g = st.Gamepad;
 				auto s = [](SHORT v) { return std::clamp(v / 32767.0, -1.0, 1.0); };
-				// Mapped like a radio in "Mode 2": X=roll(RX) Y=pitch(RY) Z=throttle(LY) R=yaw(LX)
+				// Mapped like a radio in "Mode 2": X=roll(RX) Y=pitch(RY) Z=throttle(LY) Rx=yaw(LX)
 				out.axes[0] = s(g.sThumbRX);
 				out.axes[1] = -s(g.sThumbRY);  // radio convention: stick forward = negative
 				out.axes[2] = s(g.sThumbLY);
@@ -101,7 +204,7 @@ namespace sf::input
 				out.buttons = g.wButtons;
 				out.connected = true;
 				out.isGamepad = true;
-				out.deviceName = "XInput gamepad " + std::to_string(i);
+				out.deviceName = "Gamepad " + std::to_string(i);
 				return true;
 			}
 			return false;
@@ -110,47 +213,55 @@ namespace sf::input
 
 	std::vector<std::string> ListJoysticks()
 	{
-		std::vector<std::string> list;
-		const UINT n = joyGetNumDevs();
-		for (UINT id = 0; id < n && id < 16; ++id) {
-			JOYINFOEX info{ sizeof(JOYINFOEX), JOY_RETURNALL };
-			if (joyGetPosEx(id, &info) != JOYERR_NOERROR)
-				continue;
-			JOYCAPSA caps{};
-			if (joyGetDevCapsA(id, &caps, sizeof(caps)) != JOYERR_NOERROR)
-				continue;
-			list.push_back(std::to_string(id) + ": " + caps.szPname + " (" + std::to_string(caps.wNumAxes) +
-						   " axes, " + std::to_string(caps.wNumButtons) + " buttons)");
+		std::vector<std::string> out;
+		int i = 0;
+		for (const auto& f : Enumerate()) {
+			out.push_back(std::to_string(i++) + ": " + f.name + " (" + std::to_string(f.axes) + " axes, " +
+						  std::to_string(f.buttons) + " buttons)" + (LooksLikeGamepad(f.name) ? " [gamepad, ignored]" : ""));
 		}
-		return list;
+		return out;
+	}
+
+	void Reset()
+	{
+		Close();
+		g_lastScan = {};
 	}
 
 	bool Poll(const Selector& sel, RawState& out)
 	{
 		out = {};
 		const auto now = std::chrono::steady_clock::now();
-
-		if (g_sel.id < 0 && now - g_sel.lastScan > std::chrono::seconds(2)) {
-			g_sel.lastScan = now;
-			g_sel.id = FindJoystick(sel, g_sel.caps);
+		if (!g_dev && now - g_lastScan > std::chrono::seconds(2)) {
+			g_lastScan = now;
+			Select(sel);
 		}
 
-		if (g_sel.id >= 0) {
-			JOYINFOEX info{ sizeof(JOYINFOEX), JOY_RETURNALL };
-			if (joyGetPosEx(static_cast<UINT>(g_sel.id), &info) == JOYERR_NOERROR) {
-				const auto& c = g_sel.caps;
-				out.axes[0] = Norm(info.dwXpos, c.wXmin, c.wXmax);
-				out.axes[1] = Norm(info.dwYpos, c.wYmin, c.wYmax);
-				out.axes[2] = Norm(info.dwZpos, c.wZmin, c.wZmax);
-				out.axes[3] = Norm(info.dwRpos, c.wRmin, c.wRmax);
-				out.axes[4] = Norm(info.dwUpos, c.wUmin, c.wUmax);
-				out.axes[5] = Norm(info.dwVpos, c.wVmin, c.wVmax);
-				out.buttons = info.dwButtons;
+		if (g_dev) {
+			g_dev->Poll();
+			DIJOYSTATE2 st{};
+			HRESULT hr = g_dev->GetDeviceState(sizeof(st), &st);
+			if (hr == DIERR_INPUTLOST || hr == DIERR_NOTACQUIRED) {
+				g_dev->Acquire();
+				hr = g_dev->GetDeviceState(sizeof(st), &st);
+			}
+			if (SUCCEEDED(hr)) {
+				out.axes[0] = Norm(st.lX);
+				out.axes[1] = Norm(st.lY);
+				out.axes[2] = Norm(st.lZ);
+				out.axes[3] = Norm(st.lRx);
+				out.axes[4] = Norm(st.lRy);
+				out.axes[5] = Norm(st.lRz);
+				out.axes[6] = Norm(st.rglSlider[0]);
+				out.axes[7] = Norm(st.rglSlider[1]);
+				for (int b = 0; b < 32; ++b)
+					if (st.rgbButtons[b] & 0x80)
+						out.buttons |= 1u << b;
 				out.connected = true;
-				out.deviceName = c.szPname;
+				out.deviceName = g_devName;
 				return true;
 			}
-			g_sel.id = -1;  // unplugged / BT dropped; rescan later
+			Close();  // unplugged / Bluetooth dropped; rescan later
 		}
 
 		if (sel.allowGamepad)

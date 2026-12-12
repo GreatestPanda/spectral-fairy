@@ -61,14 +61,14 @@ with zipfile.ZipFile(zf) as z:
         out = os.path.join(dest, *name.split('/'))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if name.endswith('.ini') and os.path.exists(out):
-            # keep the user's tuned settings; drop the new defaults beside them
-            out += '.new'
+            # new defaults win while the mod is in testing; keep the old file as a backup
+            os.replace(out, out + '.bak')
         with z.open(name) as src, open(out, 'wb') as dst:
             dst.write(src.read())
         print('   ', os.path.relpath(out, dest))
 PY
 ok "Installed into Data/"
-[[ -f "$DATA/SKSE/Plugins/SpectralFairy.ini.new" ]] && warn "Kept your existing SpectralFairy.ini (new defaults saved as SpectralFairy.ini.new)"
+[[ -f "$DATA/SKSE/Plugins/SpectralFairy.ini.bak" ]] && warn "SpectralFairy.ini replaced with the new defaults (your old one is SpectralFairy.ini.bak)"
 
 # --- 3. enable the plugin ---------------------------------------------------
 say "Enabling SpectralFairy.esp"
