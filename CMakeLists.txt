@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(SkyrimFPV VERSION 1.0.0 LANGUAGES CXX)
+project(SpectralFairy VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ include("${commonlibsse_SOURCE_DIR}/cmake/CommonLibSSE.cmake")
 
 add_commonlibsse_plugin(
 	${PROJECT_NAME}
-	NAME "SkyrimFPV"
+	NAME "SpectralFairy"
 	AUTHOR "Riley"
 	VERSION ${PROJECT_VERSION}
 	SOURCES

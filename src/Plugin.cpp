@@ -14,7 +14,7 @@ using namespace std::literals;
 
 namespace
 {
-	constexpr auto kPluginFile = "SkyrimFPV.esp"sv;
+	constexpr auto kPluginFile = "SpectralFairy.esp"sv;
 	// SPEL records from tools/make_esp.py
 	struct FairySpell
 	{
@@ -34,7 +34,7 @@ namespace
 		auto dir = SKSE::log::log_directory();
 		if (!dir)
 			return;
-		auto path = *dir / "SkyrimFPV.log";
+		auto path = *dir / "SpectralFairy.log";
 		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.string(), true);
 		auto log = std::make_shared<spdlog::logger>("global", std::move(sink));
 		log->set_level(spdlog::level::info);
@@ -147,7 +147,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 	SetupLog();
-	sf::LoadConfig("Data/SKSE/Plugins/SkyrimFPV.ini");
+	sf::LoadConfig("Data/SKSE/Plugins/SpectralFairy.ini");
 	SKSE::log::info("Spectral Fairy loading");
 	SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 	return true;

@@ -2,19 +2,19 @@
 # Spectral Fairy installer for Steam Deck (SteamOS, Desktop Mode).
 #
 # Run in Konsole:
-#   curl -fsSL https://raw.githubusercontent.com/GreatestPanda/Skyrim-FPV/main/tools/install-steamdeck.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-steamdeck.sh | bash
 #
 # What it does:
 #   1. Finds Skyrim Special Edition (internal drive or SD card)
 #   2. Downloads the latest Spectral Fairy build and copies it into Data/
-#   3. Enables SkyrimFPV.esp in Plugins.txt
+#   3. Enables SpectralFairy.esp in Plugins.txt
 #   4. If SKSE is installed, makes Steam launch the game through SKSE
 #   5. Checks for Address Library and tells you anything still missing
 # Run it again any time to update to the newest build.
 set -euo pipefail
 
 APPID=489830
-RELEASE_URL="${SF_URL:-https://github.com/GreatestPanda/Skyrim-FPV/releases/latest/download/SkyrimFPV.zip}"
+RELEASE_URL="${SF_URL:-https://github.com/GreatestPanda/spectral-fairy/releases/latest/download/SpectralFairy.zip}"
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$*"; }
@@ -50,8 +50,8 @@ ok "Game: $GAME (version $GAMEVER)"
 say "Downloading the latest Spectral Fairy build"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-curl -fL --progress-bar "$RELEASE_URL" -o "$TMP/SkyrimFPV.zip" || die "Download failed. Is the Deck online?"
-python3 - "$TMP/SkyrimFPV.zip" "$DATA" <<'PY'
+curl -fL --progress-bar "$RELEASE_URL" -o "$TMP/SpectralFairy.zip" || die "Download failed. Is the Deck online?"
+python3 - "$TMP/SpectralFairy.zip" "$DATA" <<'PY'
 import sys, zipfile, os
 zf, dest = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(zf) as z:
@@ -68,19 +68,19 @@ with zipfile.ZipFile(zf) as z:
         print('   ', os.path.relpath(out, dest))
 PY
 ok "Installed into Data/"
-[[ -f "$DATA/SKSE/Plugins/SkyrimFPV.ini.bak" ]] && warn "SkyrimFPV.ini replaced with the new defaults (your old one is SkyrimFPV.ini.bak)"
+[[ -f "$DATA/SKSE/Plugins/SpectralFairy.ini.bak" ]] && warn "SpectralFairy.ini replaced with the new defaults (your old one is SpectralFairy.ini.bak)"
 
 # --- 3. enable the plugin ---------------------------------------------------
-say "Enabling SkyrimFPV.esp"
+say "Enabling SpectralFairy.esp"
 LOCAL="$PFX/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition"
 if [[ -d "$PFX" ]]; then
 	mkdir -p "$LOCAL"
 	PLUGINS="$LOCAL/Plugins.txt"
 	touch "$PLUGINS"
-	if grep -qi '^\*\?SkyrimFPV\.esp' "$PLUGINS"; then
-		sed -i 's/^SkyrimFPV\.esp/*SkyrimFPV.esp/I' "$PLUGINS"
+	if grep -qi '^\*\?SpectralFairy\.esp' "$PLUGINS"; then
+		sed -i 's/^SpectralFairy\.esp/*SpectralFairy.esp/I' "$PLUGINS"
 	else
-		printf '*SkyrimFPV.esp\r\n' >> "$PLUGINS"
+		printf '*SpectralFairy.esp\r\n' >> "$PLUGINS"
 	fi
 	ok "Plugins.txt updated"
 else
@@ -126,7 +126,7 @@ fi
 echo
 if [[ $MISSING -eq 0 ]]; then
 	say "All set. Switch to Gaming Mode and press Play on Skyrim."
-	echo "    Log: $PFX/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/SkyrimFPV.log"
+	echo "    Log: $PFX/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/SpectralFairy.log"
 else
 	say "Spectral Fairy is installed. Finish the steps marked ! above, then run this again."
 fi

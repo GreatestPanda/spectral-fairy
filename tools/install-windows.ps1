@@ -1,20 +1,20 @@
 # Spectral Fairy installer for Windows (Steam version of Skyrim Special Edition / Anniversary Edition).
 #
 # Run in PowerShell:
-#   irm https://raw.githubusercontent.com/GreatestPanda/Skyrim-FPV/main/tools/install-windows.ps1 | iex
+#   irm https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-windows.ps1 | iex
 #
 # What it does:
 #   1. Finds Skyrim Special Edition in your Steam libraries and reads its version
 #   2. Downloads the latest Spectral Fairy build and copies it into Data\
-#   3. Enables SkyrimFPV.esp in Plugins.txt
+#   3. Enables SpectralFairy.esp in Plugins.txt
 #   4. Checks for SKSE and Address Library, and adds a "Skyrim (SKSE)" desktop shortcut
 # Run it again any time to update. Your radio calibration is kept.
 #
-# Using Mod Organizer 2 or Vortex? Don't run this: install SkyrimFPV.zip from the
+# Using Mod Organizer 2 or Vortex? Don't run this: install SpectralFairy.zip from the
 # Releases page through your mod manager instead (see README).
 
 $ErrorActionPreference = 'Stop'
-$ReleaseUrl = if ($env:SF_URL) { $env:SF_URL } else { 'https://github.com/GreatestPanda/Skyrim-FPV/releases/latest/download/SkyrimFPV.zip' }
+$ReleaseUrl = if ($env:SF_URL) { $env:SF_URL } else { 'https://github.com/GreatestPanda/spectral-fairy/releases/latest/download/SpectralFairy.zip' }
 
 function Say($m)  { Write-Host "==> $m" -ForegroundColor Cyan }
 function Ok($m)   { Write-Host "  OK $m" -ForegroundColor Green }
@@ -46,16 +46,16 @@ Ok "Game: $game (version $ver)"
 
 # --- 2. download + copy the mod ---------------------------------------------
 Say 'Downloading the latest Spectral Fairy build'
-$tmp = Join-Path $env:TEMP ('SkyrimFPV_' + [guid]::NewGuid().ToString('N'))
+$tmp = Join-Path $env:TEMP ('SpectralFairy_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-    $zip = Join-Path $tmp 'SkyrimFPV.zip'
+    $zip = Join-Path $tmp 'SpectralFairy.zip'
     Invoke-WebRequest -Uri $ReleaseUrl -OutFile $zip -UseBasicParsing
     Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'x')
-    $ini = Join-Path $data 'SKSE\Plugins\SkyrimFPV.ini'
+    $ini = Join-Path $data 'SKSE\Plugins\SpectralFairy.ini'
     if (Test-Path $ini) {
         Copy-Item $ini "$ini.bak" -Force
-        Warn 'SkyrimFPV.ini replaced with the new defaults (your old one is SkyrimFPV.ini.bak)'
+        Warn 'SpectralFairy.ini replaced with the new defaults (your old one is SpectralFairy.ini.bak)'
     }
     New-Item -ItemType Directory -Force -Path $data | Out-Null
     Copy-Item -Path (Join-Path $tmp 'x\*') -Destination $data -Recurse -Force
@@ -65,15 +65,15 @@ try {
 }
 
 # --- 3. enable the plugin ---------------------------------------------------
-Say 'Enabling SkyrimFPV.esp'
+Say 'Enabling SpectralFairy.esp'
 $plugins = Join-Path $env:LOCALAPPDATA 'Skyrim Special Edition\Plugins.txt'
 New-Item -ItemType Directory -Force -Path (Split-Path $plugins) | Out-Null
 if (-not (Test-Path $plugins)) { New-Item -ItemType File -Path $plugins | Out-Null }
 $lines = @(Get-Content $plugins)
-if ($lines | Where-Object { $_ -match '^\*?SkyrimFPV\.esp$' }) {
-    ($lines -replace '^SkyrimFPV\.esp$', '*SkyrimFPV.esp') | Set-Content $plugins
+if ($lines | Where-Object { $_ -match '^\*?SpectralFairy\.esp$' }) {
+    ($lines -replace '^SpectralFairy\.esp$', '*SpectralFairy.esp') | Set-Content $plugins
 } else {
-    Add-Content $plugins '*SkyrimFPV.esp'
+    Add-Content $plugins '*SpectralFairy.esp'
 }
 Ok 'Plugins.txt updated'
 
@@ -116,7 +116,7 @@ if (Test-Path (Join-Path $data "SKSE\Plugins\$lib")) {
 Write-Host ''
 if (-not $missing) {
     Say 'All set. Start Skyrim with the "Skyrim (SKSE)" shortcut (or skse64_loader.exe).'
-    Write-Host "    Log: $([Environment]::GetFolderPath('MyDocuments'))\My Games\Skyrim Special Edition\SKSE\SkyrimFPV.log"
+    Write-Host "    Log: $([Environment]::GetFolderPath('MyDocuments'))\My Games\Skyrim Special Edition\SKSE\SpectralFairy.log"
 } else {
     Say 'Spectral Fairy is installed. Finish the steps marked ! above, then run this again.'
 }

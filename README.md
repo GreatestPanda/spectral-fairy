@@ -55,7 +55,7 @@ Do the setup in **Desktop Mode** (Steam button → Power → Switch to Desktop).
    ```
 4. **Spectral Fairy:** run the installer in Konsole:
    ```
-   curl -fsSL https://raw.githubusercontent.com/GreatestPanda/Skyrim-FPV/main/tools/install-steamdeck.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-steamdeck.sh | bash
    ```
    It finds Skyrim (internal drive or SD card), installs the mod, enables the plugin, makes Steam's **Play**
    button start SKSE, and checks SKSE and Address Library. Every line should end in a green ✓.
@@ -77,7 +77,7 @@ Deck tips:
 2. Install **Address Library**: copy `versionlib-1-7-104-0.bin` into `Skyrim Special Edition\Data\SKSE\Plugins\`.
 3. Open **PowerShell** and run:
    ```
-   irm https://raw.githubusercontent.com/GreatestPanda/Skyrim-FPV/main/tools/install-windows.ps1 | iex
+   irm https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-windows.ps1 | iex
    ```
    It finds Skyrim in your Steam libraries, installs the mod, enables the plugin, checks SKSE and
    Address Library, and adds a **"Skyrim (SKSE)"** desktop shortcut.
@@ -86,14 +86,14 @@ Deck tips:
 
 ### Option B: Mod Organizer 2 or Vortex
 1. Install SKSE and Address Library the way you normally do.
-2. Download **SkyrimFPV.zip** from [Releases](../../releases/latest).
+2. Download **SpectralFairy.zip** from [Releases](../../releases/latest).
 3. In MO2: *Install a new mod from an archive* → pick the zip. In Vortex: drag the zip into the Mods page.
-4. Enable it, make sure `SkyrimFPV.esp` is ticked, and launch through **SKSE** from your manager.
+4. Enable it, make sure `SpectralFairy.esp` is ticked, and launch through **SKSE** from your manager.
 
 ### Option C: manual
-Extract `SkyrimFPV.zip` into `Skyrim Special Edition\Data\`, so you get `Data\SkyrimFPV.esp` and
-`Data\SKSE\Plugins\SkyrimFPV.dll` / `.ini`. Then enable `SkyrimFPV.esp` in the game's Mods menu or
-in `%LOCALAPPDATA%\Skyrim Special Edition\Plugins.txt` (line `*SkyrimFPV.esp`).
+Extract `SpectralFairy.zip` into `Skyrim Special Edition\Data\`, so you get `Data\SpectralFairy.esp` and
+`Data\SKSE\Plugins\SpectralFairy.dll` / `.ini`. Then enable `SpectralFairy.esp` in the game's Mods menu or
+in `%LOCALAPPDATA%\Skyrim Special Edition\Plugins.txt` (line `*SpectralFairy.esp`).
 
 ---
 
@@ -121,8 +121,8 @@ choose **BLE Joystick**. The module doesn't transmit to receivers in this mode. 
    (ice spikes) and your **detonate/teleport** switch. Wait about 7 s at a switch step to skip it.
 3. "Radio calibrated. Fly!" means the flight starts immediately, **armed**, so have some throttle ready.
 
-The calibration is saved to `SkyrimFPV_Calibration.ini`, which updates never overwrite.
-To redo it, set `Calibrate = 1` in `SkyrimFPV.ini`.
+The calibration is saved to `SpectralFairy_Calibration.ini`, which updates never overwrite.
+To redo it, set `Calibrate = 1` in `SpectralFairy.ini`.
 
 ### Controls while flying (Mode 2)
 | Input | Action |
@@ -141,7 +141,7 @@ Your body stays where you cast, so cast from somewhere safe.
 
 ## Settings
 
-`Data/SKSE/Plugins/SkyrimFPV.ini`. Highlights:
+`Data/SKSE/Plugins/SpectralFairy.ini`. Highlights:
 
 | Section | Key | Default | What |
 |---|---|---|---|
@@ -163,8 +163,8 @@ Your body stays where you cast, so cast from somewhere safe.
 ## Troubleshooting
 
 **Log file**
-- Steam Deck: `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/SkyrimFPV.log`
-- Windows: `Documents\My Games\Skyrim Special Edition\SKSE\SkyrimFPV.log`
+- Steam Deck: `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/SpectralFairy.log`
+- Windows: `Documents\My Games\Skyrim Special Edition\SKSE\SpectralFairy.log`
 
 | Problem | Fix |
 |---|---|
@@ -190,14 +190,14 @@ Beyond that the fairy can keep flying, but distant objects may not be solid yet.
 ## Building from source
 
 Push to GitHub and the **Actions** workflow builds everything on Windows. It runs the flight-model tests,
-generates `SkyrimFPV.esp`, compiles `SkyrimFPV.dll` (CommonLibSSE-NG via
+generates `SpectralFairy.esp`, compiles `SpectralFairy.dll` (CommonLibSSE-NG via
 [alandtse/CommonLibVR](https://github.com/alandtse/CommonLibVR) v20, which supports 1.7.104) and publishes
 the **latest** release. Cached builds take a few minutes.
 
 Locally on Windows (Visual Studio 2022 + vcpkg):
 ```
 set VCPKG_ROOT=C:\path\to\vcpkg
-python tools\make_esp.py dist\SkyrimFPV.esp
+python tools\make_esp.py dist\SpectralFairy.esp
 cmake --preset release && cmake --build --preset release
 ```
 
@@ -209,11 +209,11 @@ src/Overlay.*       Dear ImGui HUD: gauge, health, stick gimbals, prompts
 src/Encounter.*     SlowBlink (disabled)
 src/Plugin.cpp      SKSE entry, spell-cast events
 src/Config.*        INI + calibration file
-tools/make_esp.py   generates SkyrimFPV.esp (no Creation Kit needed)
+tools/make_esp.py   generates SpectralFairy.esp (no Creation Kit needed)
 tools/install-steamdeck.sh / install-windows.ps1   installers
 ```
 
 ## Sharing
 Skyrim Special Edition has no Steam Workshop, and Bethesda's Creations can't contain SKSE plugins.
-To share the mod, link this repo's Releases or upload `SkyrimFPV.zip` to Nexus Mods, listing SKSE64
+To share the mod, link this repo's Releases or upload `SpectralFairy.zip` to Nexus Mods, listing SKSE64
 and Address Library as requirements.

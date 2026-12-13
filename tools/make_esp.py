@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Builds SkyrimFPV.esp (ESL-flagged) without the Creation Kit.
+Builds SpectralFairy.esp (ESL-flagged) without the Creation Kit.
 
 Records:
-  GLOB 01000803  SkyrimFPVSlowBlinkPlaced - set to 1 once SlowBlink's camp exists
-  NPC_ 01000802  SkyrimFPVSlowBlink - "SlowBlink", Khajiit wizard (looks/voice from Ma'dran)
-  MGEF 01000800  SkyrimFPVEffect  - script-archetype effect (no script; the SKSE plugin
+  GLOB 01000803  SpectralFairySlowBlinkPlaced - set to 1 once SlowBlink's camp exists
+  NPC_ 01000802  SpectralFairySlowBlink - "SlowBlink", Khajiit wizard (looks/voice from Ma'dran)
+  MGEF 01000800  SpectralFairyEffect  - script-archetype effect (no script; the SKSE plugin
                                         listens for the spell-cast event instead)
-  SPEL 01000801  SkyrimFPVSpell   - "Spectral Fairy", Conjuration, fire-and-forget, self
+  SPEL 01000801  SpectralFairySpell   - "Spectral Fairy", Conjuration, fire-and-forget, self
 
 Layouts follow the UESP Skyrim mod file format pages (form version 44 / SSE).
 Usage:  python3 make_esp.py [output_path]
@@ -20,7 +20,7 @@ MASTER = "Skyrim.esm"
 MGEF_ID = 0x01000800
 SPEL_ID = 0x01000801
 NPC_ID = 0x01000802     # SlowBlink
-GLOB_ID = 0x01000803    # SkyrimFPVSlowBlinkPlaced (saved in the savegame)
+GLOB_ID = 0x01000803    # SpectralFairySlowBlinkPlaced (saved in the savegame)
 KHAJIIT_RACE = 0x00013745
 TEMPLATE_NPC = 0x0001B1D1  # Ma'dran: male Khajiit with FaceGen, used for looks + voice only
 ETYP_EITHER_HAND = 0x00013F44  # Skyrim.esm EitherHand equip slot
@@ -106,7 +106,7 @@ def mgef(form_id, key, name, desc) -> bytes:
         0.0,        # 148 script AI delay time
     )
     assert len(data) == 152, len(data)
-    body = (sub("EDID", zstr(f"SkyrimFPV{key}Effect"))
+    body = (sub("EDID", zstr(f"SpectralFairy{key}Effect"))
             + sub("FULL", zstr(name))
             + sub("MDOB", struct.pack("<I", 0))
             + sub("DATA", data)
@@ -128,7 +128,7 @@ def spel(form_id, mgef_id, key, name, desc) -> bytes:
         0,             # half-cost perk
     )
     assert len(spit) == 36
-    body = (sub("EDID", zstr(f"SkyrimFPV{key}Spell"))
+    body = (sub("EDID", zstr(f"SpectralFairy{key}Spell"))
             + sub("OBND", b"\x00" * 12)
             + sub("FULL", zstr(name))
             + sub("MDOB", struct.pack("<I", 0))
@@ -141,7 +141,7 @@ def spel(form_id, mgef_id, key, name, desc) -> bytes:
 
 
 def glob() -> bytes:
-    body = (sub("EDID", zstr("SkyrimFPVSlowBlinkPlaced"))
+    body = (sub("EDID", zstr("SpectralFairySlowBlinkPlaced"))
             + sub("FNAM", b"s")
             + sub("FLTV", struct.pack("<f", 0.0)))
     return record("GLOB", GLOB_ID, body)
@@ -159,7 +159,7 @@ def npc() -> bytes:
     aidt = struct.pack("<BBBBBBBBIII", 0, 2, 50, 3, 0, 0, 0, 0, 0, 0, 0)
     assert len(aidt) == 20
     dnam = b"\x00" * 52  # skills/health come from the template (Use Stats)
-    body = (sub("EDID", zstr("SkyrimFPVSlowBlink"))
+    body = (sub("EDID", zstr("SpectralFairySlowBlink"))
             + sub("OBND", struct.pack("<6h", -22, -14, 0, 22, 14, 128))
             + sub("ACBS", acbs)
             + sub("TPLT", struct.pack("<I", TEMPLATE_NPC))
@@ -178,7 +178,7 @@ def npc() -> bytes:
 def tes4(num_records: int, next_id: int) -> bytes:
     body = (sub("HEDR", struct.pack("<fII", 1.71, num_records, next_id))
             + sub("CNAM", zstr("Riley"))
-            + sub("SNAM", zstr("Spectral Fairy - FPV kamikaze familiar. Requires SkyrimFPV.dll (SKSE)."))
+            + sub("SNAM", zstr("Spectral Fairy - FPV kamikaze familiar. Requires SpectralFairy.dll (SKSE)."))
             + sub("MAST", zstr(MASTER))
             + sub("DATA", struct.pack("<Q", 0)))
     return record("TES4", 0, body, flags=0x200)  # 0x200 = ESL (light plugin)
@@ -219,7 +219,7 @@ def dump(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "SkyrimFPV.esp"
+    out = sys.argv[1] if len(sys.argv) > 1 else "SpectralFairy.esp"
     data = build()
     with open(out, "wb") as f:
         f.write(data)
