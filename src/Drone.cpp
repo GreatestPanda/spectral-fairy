@@ -877,6 +877,23 @@ namespace sf::drone
 				if (auto ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused())
 					return;
 				Tick(dt);
+				if (g.phase != Phase::kFlying)
+					return;
+
+				// The game builds the free-camera view from the state's own position and pitch/yaw
+				// fields, so write the fairy's pose into them, let the original update apply them,
+				// and write them again in case it nudged them (e.g. from Deck stick drift).
+				Apply(a_this);
+				_Update(a_this, a_next);
+				Apply(a_this);
+			}
+
+			static void Apply(RE::FreeCameraState* a_this)
+			{
+				const Vec3 f = g.fm.CameraOrientation().Rotate({ 0, 1, 0 });
+				a_this->translation = g.camPos;
+				a_this->rotation.x = static_cast<float>(std::asin(std::clamp(-f.z, -1.0, 1.0)));  // + = looking down
+				a_this->rotation.y = static_cast<float>(std::atan2(f.x, f.y));                     // heading, clockwise from north
 			}
 
 			static void GetRotation(RE::FreeCameraState* a_this, RE::NiQuaternion& a_rot)
