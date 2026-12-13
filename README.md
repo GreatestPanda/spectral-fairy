@@ -1,155 +1,219 @@
-# Spectral Fairy — FPV kamikaze familiar for Skyrim (Steam Deck)
+# Spectral Fairy — FPV fairy spells for Skyrim
 
-Three Conjuration spells (free to cast) that summon a spectral drone:
-**Fire Fairy** explodes on impact (500 damage), **Ice Fairy** shoots ice spikes from your radio's
-SD switch, and **Lightning Fairy** teleports you to wherever it strikes.
-Each flight lasts up to 300 s, shown on a gauge under the compass. Your view switches to its FPV camera,
-you fly it in acro mode with a real ELRS/EdgeTX radio (USB or Bluetooth), and it bursts into a
-fireball on whatever it hits.
+Fly a spectral fairy through Skyrim like an FPV drone, with a real **ExpressLRS / EdgeTX radio**
+(USB or Bluetooth) and Uncrashed-style acro physics. Works on **Steam Deck** and **Windows**.
 
-- **Flight model:** Uncrashed-style acro physics written from scratch (not Uncrashed's code):
-  Betaflight rates (RC rate / super rate / expo), motor spool lag, thrust-to-weight, gravity,
-  per-axis quadratic drag, camera uptilt. You can copy your rates from Betaflight or Uncrashed into the INI.
-- **Input:** any HID joystick: an EdgeTX radio in *USB Joystick* mode, or an ELRS TX module in
-  *BLE Joystick* mode. The Steam Deck's own sticks work as a fallback (Mode 2).
-- **Kamikaze:** detonates on contact (with the world or a creature's body) or from a detonate switch.
-  It fades out with no explosion on abort, after 90 s, or beyond 400 m.
+| Spell | What it does |
+|---|---|
+| **Fire Fairy** | Kamikaze. Explodes on contact for **500 damage** (10× a Fire Rune). |
+| **Ice Fairy** | Fires **Ice Spike** projectiles from your radio's SD switch, free and unlimited. |
+| **Lightning Fairy** | Teleports you to wherever it strikes, or to the fairy itself on your detonate switch. |
 
-> **Status:** the flight model passes its unit tests (`tests/flight_test.cpp`), and the spell
-> plugin's record layout passes a structure check. The SKSE plugin has **not** been compiled
-> or run in-game yet. See *First-flight checklist* below for the parts most likely to need adjusting.
+- All three are Conjuration spells, **free to cast**, with flights of up to **300 seconds** and no range limit.
+- **Acro flight model:** Betaflight rates (copy yours from Betaflight or Uncrashed), thrust, drag,
+  motor lag and camera uptilt.
+- **The fairy has a body** the world reacts to. Enemies shoot or chase it, creatures that can't reach
+  it just stare, and wildlife responds. Whatever its ice spikes hit turns on the fairy. It's fragile
+  (30 health) but can't be hurt for its first 5 seconds. You never see it yourself.
+- **HUD in Skyrim's style:** a flight-time gauge under the compass (coloured per spell), a health
+  bar, and live **stick gimbals** so people watching can see your inputs.
+- **Calibration wizard:** maps any radio on your first cast, with no config editing.
+- Triggers on **contact only**: terrain, buildings, trees, props, water or a creature's body.
+
+> **Status:** early and actively developed. Built for **Skyrim 1.7.104 (Steam)**.
+> Use the newest build from [Releases](../../releases/latest).
 
 ---
 
-## 1. Build the DLL (no Windows PC needed)
+## Requirements
 
-1. Create a GitHub repository and push this folder to it.
-2. Open **Actions → build**. The workflow runs the flight tests, generates `SpectralFairy.esp`,
-   compiles `SpectralFairy.dll`, and uploads a **SpectralFairy** artifact holding the `dist/` folder.
+| What | Where | Notes |
+|---|---|---|
+| Skyrim Special Edition / Anniversary Edition, **Steam**, game version **1.7.104** | Steam | GOG and older game versions aren't supported by current builds |
+| **SKSE64 2.3.1** (Steam AE build) | [skse.silverlock.org](https://skse.silverlock.org) → links to Nexus | Use the **Steam** build, not the GOG one |
+| **Address Library for SKSE Plugins**, *All in One (1.7.104.0)* | [Nexus Mods 32444](https://www.nexusmods.com/skyrimspecialedition/mods/32444) | Free Nexus account, **Manual download** |
+| An ELRS / EdgeTX radio | USB cable, or an ESP32-based ELRS TX module for Bluetooth | See [Connect your radio](#connect-your-radio) |
 
-On Windows, you can build it yourself with Visual Studio 2022 and vcpkg:
+---
+
+## Install on Steam Deck
+
+Do the setup in **Desktop Mode** (Steam button → Power → Switch to Desktop). You play in **Gaming Mode** as normal afterwards.
+
+1. **Run Skyrim once** from Steam, to the main menu, then quit. This creates its folders.
+2. **SKSE:** download it (Manual download) and extract it in `~/Downloads`. Then copy it in with Konsole.
+   Change `skse64_2_03_01` if your folder is named differently.
+   ```
+   G="$HOME/.local/share/Steam/steamapps/common/Skyrim Special Edition"
+   S="$HOME/Downloads/skse64_2_03_01"
+   cp "$S/skse64_1_7_104.dll" "$S/skse64_loader.exe" "$G/" && cp -r "$S/Data/." "$G/Data/" && echo "SKSE copied"
+   ```
+3. **Address Library:** download *All in One (1.7.104.0)* (Manual download) and extract it in `~/Downloads`. Then:
+   ```
+   G="$HOME/.local/share/Steam/steamapps/common/Skyrim Special Edition"
+   mkdir -p "$G/Data/SKSE/Plugins" && find ~/Downloads -name 'versionlib-*.bin' -exec cp {} "$G/Data/SKSE/Plugins/" \; -print
+   ```
+4. **Spectral Fairy:** run the installer in Konsole:
+   ```
+   curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-steamdeck.sh | bash
+   ```
+   It finds Skyrim (internal drive or SD card), installs the mod, enables the plugin, makes Steam's **Play**
+   button start SKSE, and checks SKSE and Address Library. Every line should end in a green ✓.
+5. Switch to **Gaming Mode** and press **Play**.
+
+Deck tips:
+- `.local` is a hidden folder. In Dolphin, press **Ctrl+H** to show it. Konsole commands work either way.
+- Open Skyrim's console in Gaming Mode with **Steam + X** (on-screen keyboard, `~` key).
+- If Steam updates Skyrim or you verify its files, run the installer again. A game *version* change also
+  needs a matching SKSE, Address Library and mod build.
+
+---
+
+## Install on Windows
+
+### Option A: one-line installer (no mod manager)
+1. Install **SKSE**: from the archive, copy `skse64_loader.exe`, `skse64_1_7_104.dll` and the `Data` folder into
+   your Skyrim folder (e.g. `C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Edition`).
+2. Install **Address Library**: copy `versionlib-1-7-104-0.bin` into `Skyrim Special Edition\Data\SKSE\Plugins\`.
+3. Open **PowerShell** and run:
+   ```
+   irm https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-windows.ps1 | iex
+   ```
+   It finds Skyrim in your Steam libraries, installs the mod, enables the plugin, checks SKSE and
+   Address Library, and adds a **"Skyrim (SKSE)"** desktop shortcut.
+4. **Start the game from that shortcut** (or `skse64_loader.exe`). The normal Steam Play button
+   doesn't load SKSE on Windows.
+
+### Option B: Mod Organizer 2 or Vortex
+1. Install SKSE and Address Library the way you normally do.
+2. Download **SpectralFairy.zip** from [Releases](../../releases/latest).
+3. In MO2: *Install a new mod from an archive* → pick the zip. In Vortex: drag the zip into the Mods page.
+4. Enable it, make sure `SpectralFairy.esp` is ticked, and launch through **SKSE** from your manager.
+
+### Option C: manual
+Extract `SpectralFairy.zip` into `Skyrim Special Edition\Data\`, so you get `Data\SpectralFairy.esp` and
+`Data\SKSE\Plugins\SpectralFairy.dll` / `.ini`. Then enable `SpectralFairy.esp` in the game's Mods menu or
+in `%LOCALAPPDATA%\Skyrim Special Edition\Plugins.txt` (line `*SpectralFairy.esp`).
+
+---
+
+## Connect your radio
+
+The mod reads any HID joystick and finds an ExpressLRS/EdgeTX radio by name. The Steam Deck's own
+controller and Xbox pads are always ignored, so your normal controls keep working for regular play.
+
+**USB (EdgeTX):** plug the radio in and choose **USB Joystick (HID)** on the radio.
+
+**Bluetooth (ELRS BLE Joystick):** needs an ESP32-based ELRS TX module. In the ExpressLRS Lua script,
+choose **BLE Joystick**. The module doesn't transmit to receivers in this mode. Then pair
+**"ExpressLRS Joystick"**:
+- **Steam Deck:** Desktop Mode → Bluetooth settings. Check it's seen with
+  `grep -i -A4 expresslrs /proc/bus/input/devices`.
+- **Windows:** Settings → Bluetooth & devices → Add device.
+
+---
+
+## First flight: calibration
+
+1. Open **Magic → Conjuration** (the spells are added when a save loads) and equip a fairy.
+2. Cast it. **The first time, a calibration wizard runs** while the fairy holds still. Follow the prompts:
+   throttle down, throttle up, left stick right, right stick forward, right stick right, then flip **SD**
+   (ice spikes) and your **detonate/teleport** switch. Wait about 7 s at a switch step to skip it.
+3. "Radio calibrated. Fly!" means the flight starts immediately, **armed**, so have some throttle ready.
+
+The calibration is saved to `SpectralFairy_Calibration.ini`, which updates never overwrite.
+To redo it, set `Calibrate = 1` in `SpectralFairy.ini`.
+
+### Controls while flying (Mode 2)
+| Input | Action |
+|---|---|
+| Left stick ↑↓ | Throttle |
+| Left stick ←→ | Yaw |
+| Right stick ↑↓ | Pitch |
+| Right stick ←→ | Roll |
+| SD switch | Ice Fairy: fire ice spikes |
+| Detonate switch | Fire Fairy: explode now · Lightning Fairy: teleport to the fairy now |
+
+A flight ends on contact, when the fairy is killed, when the 300 s run out, or on detonate.
+Your body stays where you cast, so cast from somewhere safe.
+
+---
+
+## Settings
+
+`Data/SKSE/Plugins/SpectralFairy.ini`. Highlights:
+
+| Section | Key | Default | What |
+|---|---|---|---|
+| `[Input]` | `Calibrate` | 0 | 1 = run the wizard on the next cast |
+| `[Input]` | `DebugInput` | 0 | 1 = show raw axis values on screen |
+| `[Rates]` | `RollRcRate` … `YawExpo` | 1.0 / 0.70 / 0.0 | Betaflight rates |
+| `[Quad]` | `MaxThrustN`, `MassKg`, `Drag*`, `CameraUptiltDeg` | 5" freestyle | Flight feel |
+| `[Spell]` | `MaxFlightSeconds` | 300 | Flight time |
+| `[Spell]` | `MaxRangeMeters` | 0 | 0 = unlimited |
+| `[Spell]` | `ExplosionDamage` | 500 | Fire Fairy blast |
+| `[Spell]` | `FireRate` | 4 | Ice spikes per second |
+| `[Spell]` | `GiveSpellOnLoad` | 1 | Add the spells when a save loads |
+| `[Fairy]` | `Physical` | 1 | 0 = no body (camera only) |
+| `[Fairy]` | `Health` / `GraceSeconds` | 30 / 5 | Fragility / spawn protection |
+| `[Camera]` | `ShowSticks` | 1 | Stick gimbals on screen |
+
+---
+
+## Troubleshooting
+
+**Log file**
+- Steam Deck: `~/.local/share/Steam/steamapps/compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/SpectralFairy.log`
+- Windows: `Documents\My Games\Skyrim Special Edition\SKSE\SpectralFairy.log`
+
+| Problem | Fix |
+|---|---|
+| Crash while loading, or nothing happens | SKSE or Address Library doesn't match your game version (check the installer's output) |
+| "No radio found" when casting | Connect the radio first (USB Joystick mode or BLE paired), then cast again |
+| Sticks wrong or reversed | Set `Calibrate = 1` and redo the wizard |
+| Fairy ends for no visible reason | Run `grep Impact` on the log: each impact logs what it hit |
+| View mirrored | `[Camera] InvertCameraQuat = 1` |
+
+Collisions only exist where the world is loaded, roughly 100–150 m around your character.
+Beyond that the fairy can keep flying, but distant objects may not be solid yet.
+
+---
+
+## Known limitations / planned
+- The view follows the fairy's pitch and yaw, but **not roll** yet.
+- The fairy's body is a tiny summoned Flame Atronach for all three spells. A proper fairy look is planned.
+- **SlowBlink**, the Khajiit wizard who teaches the spells near Riverwood, is written but disabled
+  (`[SlowBlink] Enabled = 0`) while the encounter is reworked.
+
+---
+
+## Building from source
+
+Push to GitHub and the **Actions** workflow builds everything on Windows. It runs the flight-model tests,
+generates `SpectralFairy.esp`, compiles `SpectralFairy.dll` (CommonLibSSE-NG via
+[alandtse/CommonLibVR](https://github.com/alandtse/CommonLibVR) v20, which supports 1.7.104) and publishes
+the **latest** release. Cached builds take a few minutes.
+
+Locally on Windows (Visual Studio 2022 + vcpkg):
 ```
 set VCPKG_ROOT=C:\path\to\vcpkg
 python tools\make_esp.py dist\SpectralFairy.esp
 cmake --preset release && cmake --build --preset release
 ```
 
-## 2. Install on the Steam Deck
-
-Every push to `main` publishes a public **latest** release. On the Deck, in **Desktop Mode**, open **Konsole** and run:
-
 ```
-curl -fsSL https://raw.githubusercontent.com/GreatestPanda/spectral-fairy/main/tools/install-steamdeck.sh | bash
-```
-
-The installer finds Skyrim (internal drive or SD card), installs the mod, enables `SpectralFairy.esp`,
-makes Steam's Play button start SKSE, and tells you if anything is missing. You install two things yourself in a browser:
-
-1. **SKSE64**: the **Steam** Anniversary Edition build for your game version (Steam is on 1.7.104 → SKSE 2.3.1,
-   linked from skse.silverlock.org to Nexus Mods). Not the GOG build.
-   Copy `skse64_loader.exe` and the `skse64_*.dll` files into the game folder the installer prints.
-2. **Address Library for SKSE Plugins** (Nexus Mods): the Anniversary Edition file covering your game version.
-   Copy `versionlib-1-7-104-0.bin` (for 1.7.104) into `Data/SKSE/Plugins/`. The installer tells you the exact name.
-
-Run the installer again after that, and again whenever you want the newest build. Your INI edits are kept.
-
-## 3. Connect the radio
-
-### USB
-1. On the radio (EdgeTX), connect the USB cable and choose **USB Joystick (HID)**.
-2. To check that the Deck sees it, run this in Konsole: `cat /proc/bus/input/devices | grep -i -A3 joystick`.
-3. Default mapping for EdgeTX classic joystick mode with AETR channel order:
-
-   | Channel | Axis | Function |
-   |---|---|---|
-   | CH1 | X (0) | Roll |
-   | CH2 | Y (1) | Pitch (inverted) |
-   | CH3 | Z (2) | Throttle |
-   | CH4 | R (3) | Yaw |
-   | CH5 | U (4) | (free, e.g. `ArmSwitch = axis:4`) |
-   | CH6 | V (5) | Detonate (`DetonateSwitch = axis:5`) |
-
-   In the model's mixer, assign a switch to CH6 so you have a detonate switch.
-
-### Bluetooth (ELRS BLE Joystick)
-1. You need an ESP32-based ELRS TX module, internal or external. Open the **ExpressLRS Lua script**
-   and select **BLE Joystick**. The module then shows up as a Bluetooth gamepad.
-   It does not transmit to receivers in this mode.
-2. Pair it in the Deck's Bluetooth settings.
-3. Its axis order can differ from USB mode. Set `DebugInput = 1`, cast the spell, and move each
-   stick and switch to see which axis moves, then set the axis numbers in the INI.
-
-## 4. Flying
-
-1. Equip **Spectral Fairy** (Conjuration) and cast it. Your view jumps to the fairy,
-   which hovers in place.
-2. **Pull the throttle all the way down to arm.** With `ArmSwitch` set, also flip the switch.
-3. Fly. To detonate, crash into something, pass close to an NPC, or flip the detonate switch.
-   Abort (`AbortSwitch`, or LB on the gamepad) makes the fairy fade with no explosion.
-4. Your body stays where you cast the spell and can still be attacked, so cast from cover.
-
-The explosion is the vanilla **Fireball** spell cast from the impact point, credited to you.
-You can change it with `PayloadSpell` (Plugin|FormID).
-
-## 5. SlowBlink — where the spell comes from
-
-The first time you walk into the **Riverwood** area (usually coming down the road from Helgen),
-a camp appears **just outside the village, beside the road**: a campfire, a cooking spit,
-and **SlowBlink**, a Khajiit wizard studying the wild fae of these hills. He makes spells in the hope of
-being admitted to the College of Winterhold. Talk to him and he teaches you **Spectral Fairy**.
-
-- He is essential, unaggressive, and dressed in apprentice robes.
-- His face and voice are borrowed from Ma'dran (vanilla) so he has proper FaceGen and Khajiit
-  voice lines. A custom face needs the Creation Kit (see *Next steps*).
-- His story is shown in a message box when you first talk to him; the generic Khajiit greeting plays too.
-- The camp goes at a fixed spot just outside Riverwood (`PlaceAt = 19603.36, -47322.13`).
-- The camp is placed once and saved with your game. Tweak it in `[SlowBlink]` in the INI
-  (distance, left/right offset, an exact `PlaceAt` spot, robe, campfire/spit overrides).
-- **Already been to Riverwood?** He still appears: the camp is placed the first time you arrive
-  there *with the mod installed*. Walk out of town and back in if you loaded a save inside it.
-  Or set `GiveSpellOnLoad = 1` to skip him.
-
-## 6. Tuning
-
-| What | Where |
-|---|---|
-| Rates (feel) | `[Rates]`: same numbers as Betaflight or Uncrashed |
-| Punch / top speed | `MaxThrustN`, `MassKg`, `DragForward` |
-| Floaty vs locked-in | `RateResponse` (lower is snappier), `MotorResponse` |
-| Camera angle | `CameraUptiltDeg` |
-| Range / flight time | `MaxRangeMeters`, `MaxFlightSeconds` |
-
-## 7. First-flight checklist
-
-These are the parts most likely to need adjusting on the first test:
-
-- **Camera mirrored.** If yawing right turns the view left, set `[Camera] InvertCameraQuat = 1`.
-  This setting covers Gamebryo's rotation handedness, which can't be confirmed without running the game.
-- **No radio found.** Open `SpectralFairy.log` in
-  `.../compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE/`.
-  It lists every joystick the game can see. Set `JoystickIndex` to the right one.
-  If the radio isn't listed at all, try **Properties → Controller → Disable Steam Input** for Skyrim.
-  Note that this also changes how the Deck's own controls work in the game.
-- **Explosion goes the wrong way or doesn't happen.** The payload is cast from a hidden marker
-  that faces the impact point. If fireballs fly off instead of exploding, the marker's pitch sign
-  in `Drone.cpp` (`Detonate`) needs flipping.
-- **Gamepad fallback.** The Deck's buttons still reach Skyrim while you fly. Use it for testing;
-  a radio is the real setup.
-
-## 8. Project layout
-
-```
-src/FlightModel.*   acro physics (pure C++, unit tested)
-src/Input.*         winmm joystick + XInput fallback
-src/Drone.*         free-camera hook, collision ray casts, body contact, detonation
-src/Encounter.*     SlowBlink: camp placement outside Riverwood, teaching the spell
-src/Plugin.cpp      SKSE entry, spell-cast event
-src/Config.*        INI loader
-tools/make_esp.py   generates SpectralFairy.esp (GLOB, MGEF, SPEL, NPC_; ESL-flagged) without the Creation Kit
-tests/              flight model tests (g++ -std=c++20 -Isrc tests/flight_test.cpp src/FlightModel.cpp)
+src/FlightModel.*   acro physics (pure C++, unit tested: tests/flight_test.cpp)
+src/Input.*         DirectInput radio input (+ optional XInput fallback)
+src/Drone.*         camera takeover, fairy body, impacts, spells, calibration wizard
+src/Overlay.*       Dear ImGui HUD: gauge, health, stick gimbals, prompts
+src/Encounter.*     SlowBlink (disabled)
+src/Plugin.cpp      SKSE entry, spell-cast events
+src/Config.*        INI + calibration file
+tools/make_esp.py   generates SpectralFairy.esp (no Creation Kit needed)
+tools/install-steamdeck.sh / install-windows.ps1   installers
 ```
 
-## Sharing it
-
-Skyrim Special Edition has no Steam Workshop, and Bethesda's Creations can't contain SKSE DLLs.
-Share the `dist/` folder on Nexus Mods instead, with SKSE64 and Address Library listed as requirements.
+## Sharing
+Skyrim Special Edition has no Steam Workshop, and Bethesda's Creations can't contain SKSE plugins.
+To share the mod, link this repo's Releases or upload `SpectralFairy.zip` to Nexus Mods, listing SKSE64
+and Address Library as requirements.
