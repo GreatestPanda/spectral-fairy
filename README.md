@@ -7,7 +7,7 @@ Fly a spectral fairy through Skyrim like an FPV drone, with a real **ExpressLRS 
 |---|---|
 | **Fire Fairy** | Kamikaze. Explodes on contact for **500 damage** (10× a Fire Rune). |
 | **Ice Fairy** | Fires **Ice Spike** projectiles from your radio's SD switch, free and unlimited. |
-| **Lightning Fairy** | Teleports you to wherever it strikes, or to the fairy itself on your detonate switch. |
+| **Lightning Fairy** | *You* are the fairy: your hidden character flies with it (the world loads around you), and you land wherever it strikes or when you flip the detonate switch. No fall damage. |
 
 - All three are Conjuration spells, **free to cast**, with **unlimited** flight time and range.
 - **Acro flight model:** Betaflight rates (copy yours from Betaflight or Uncrashed), thrust, drag,
@@ -15,8 +15,8 @@ Fly a spectral fairy through Skyrim like an FPV drone, with a real **ExpressLRS 
 - **The fairy has a body** the world reacts to. Enemies shoot or chase it, creatures that can't reach
   it just stare, and wildlife responds. Whatever its ice spikes hit turns on the fairy. It's
   **invincible**: only contact ends a flight. You never see it yourself.
-- **HUD in Skyrim's style:** the fairy's name under the compass (coloured per spell) and live
-  **stick gimbals** so people watching can see your inputs.
+- **HUD in Skyrim's style:** the fairy's name under the compass (coloured per spell), live
+  **stick gimbals** so people watching can see your inputs, and a small *SlowBlinkFPV* tag.
 - **Calibration wizard:** maps any radio on your first cast, with no config editing.
 - Triggers on **contact only**: terrain, buildings, trees, props, water or a creature's body.
 

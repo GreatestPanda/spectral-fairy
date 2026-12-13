@@ -161,6 +161,19 @@ namespace sf::overlay
 			Gimbal(dl, W * 0.5f + gap + half, cy, half, g.roll, g.pitch, dot, scale);
 		}
 
+		// Small pilot tag in the lower-left corner while the flight HUD is up.
+		void DrawWatermark(float W, float H)
+		{
+			(void)W;
+			auto* dl = ImGui::GetForegroundDrawList();
+			auto* font = ImGui::GetFont();
+			const float scale = H / 1080.0f;
+			const float size = std::max(12.0f, 18.0f * scale);
+			const ImVec2 p{ std::floor(24.0f * scale), std::floor(H - size - 20.0f * scale) };
+			dl->AddText(font, size, { p.x + 1.5f, p.y + 1.5f }, kShadow, "SlowBlinkFPV");
+			dl->AddText(font, size, p, IM_COL32(235, 235, 225, 200), "SlowBlinkFPV");
+		}
+
 		// Calibration prompt: large centred text with a thin hold-progress bar under it.
 		void DrawPrompt(const Gauge& g, float W, float H)
 		{
@@ -222,6 +235,7 @@ namespace sf::overlay
 							DrawSticks(g, io.DisplaySize.x, io.DisplaySize.y);
 						if (!g.prompt.empty())
 							DrawPrompt(g, io.DisplaySize.x, io.DisplaySize.y);
+						DrawWatermark(io.DisplaySize.x, io.DisplaySize.y);
 						ImGui::Render();
 
 						ID3D11RenderTargetView* oldRtv = nullptr;

@@ -329,7 +329,7 @@ namespace sf::drone
 				RE::COL_LAYER layer = RE::COL_LAYER::kUnidentified;
 				if (!RaycastOnce(from, a_to, a_hit, &ref, &layer))
 					return false;
-				const bool ownBody = body && ref == body.get();
+				const bool ownBody = (body && ref == body.get()) || (ref && ref == RE::PlayerCharacter::GetSingleton());
 				if (!ownBody && IsSolid(layer)) {
 					SKSE::log::info("Impact: layer {} ref {:08X} '{}'", static_cast<int>(layer), ref ? ref->GetFormID() : 0u,
 						ref && ref->GetBaseObject() ? ref->GetBaseObject()->GetName() : "");
@@ -478,6 +478,48 @@ namespace sf::drone
 			g.prevCamState.reset();
 		}
 
+		// Show/hide the player's own models (first and third person).
+		void SetPlayerHidden(bool a_hidden)
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			if (!player)
+				return;
+			for (bool fp : { false, true }) {
+				if (auto node = player->Get3D(fp)) {
+					if (a_hidden)
+						node->GetFlags().set(RE::NiAVObject::Flag::kHidden);
+					else
+						node->GetFlags().reset(RE::NiAVObject::Flag::kHidden);
+				}
+			}
+		}
+
+		// Being carried through the air must never count as a fall: push the fall start far below.
+		void ClearFall()
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			if (auto cc = player ? player->GetCharController() : nullptr) {
+				cc->fallStartHeight = -100000.0f;
+				cc->fallTime = 0.0f;
+			}
+		}
+
+		// Lightning Fairy: the player IS the fairy. Move the (hidden) character with it every frame so
+		// the world loads around it, keep them unhurt, and never let it count as a fall.
+		void CarryPlayer(const RE::NiPoint3& a_at)
+		{
+			auto player = RE::PlayerCharacter::GetSingleton();
+			if (!player)
+				return;
+			player->SetPosition(RE::NiPoint3{ a_at.x, a_at.y, a_at.z - 64.0f }, true);
+			SetPlayerHidden(true);
+			ClearFall();
+			auto* av = player->AsActorValueOwner();
+			const float missing = av->GetPermanentActorValue(RE::ActorValue::kHealth) - av->GetActorValue(RE::ActorValue::kHealth);
+			if (missing > 0.0f)
+				av->RestoreActorValue(RE::ActorValue::kHealth, missing);
+		}
+
 		// Lightning Fairy: carry the caster to where the fairy struck, a little short of the surface.
 		void Teleport(RE::NiPoint3 a_at, RE::NiPoint3 a_dir)
 		{
@@ -514,6 +556,17 @@ namespace sf::drone
 				g.body = {};
 				auto cam = RE::PlayerCamera::GetSingleton();
 				ExitFreeCamera(cam);
+				if (g.kind == Kind::kLightning) {
+					SetPlayerHidden(false);
+					ClearFall();
+					// Keep clearing for a couple of seconds while they settle on the ground.
+					std::thread([]() {
+						for (int i = 0; i < 20; ++i) {
+							std::this_thread::sleep_for(std::chrono::milliseconds(100));
+							SKSE::GetTaskInterface()->AddTask([]() { ClearFall(); });
+						}
+					}).detach();
+				}
 				g.phase = Phase::kIdle;
 				if (a_action == EndAction::kExplode)
 					Detonate(a_at, a_dir);
@@ -686,6 +739,8 @@ namespace sf::drone
 			}
 			const RE::NiPoint3 after = ToGame(fm.state.pos);
 			RE::NiPoint3 velDir = after - before;
+			if (g.kind == Kind::kLightning)
+				CarryPlayer(after);
 
 			g.fireCooldown -= a_dt;
 			if (g.kind == Kind::kIce && fire && g.armedOnce && g.fireCooldown <= 0.0) {
@@ -831,7 +886,7 @@ namespace sf::drone
 
 			g.fireCooldown = 0;
 			g.body = {};
-			if (cfg.physicalFairy) {
+			if (cfg.physicalFairy && a_kind != Kind::kLightning) {  // Lightning: the player is the body
 				auto bodyBase = ParseForm(cfg.fairyBody);
 				auto npc = bodyBase ? bodyBase->As<RE::TESNPC>() : nullptr;
 				RE::NiPointer<RE::TESObjectREFR> ref;
