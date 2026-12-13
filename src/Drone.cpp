@@ -319,6 +319,20 @@ namespace sf::drone
 			}
 		}
 
+		// Invisible blockers placed on ordinary solid layers: collision primitives (boxes/planes that
+		// level designers put in gaps and at area edges) and objects with no visible mesh.
+		bool IsInvisibleBlocker(RE::TESObjectREFR* a_ref)
+		{
+			if (!a_ref)
+				return false;  // landscape has no reference: always real
+			if (a_ref->extraList.HasType(RE::ExtraDataType::kPrimitive))
+				return true;
+			if (a_ref->Is(RE::FormType::ActorCharacter))
+				return false;
+			auto node = a_ref->Get3D();
+			return !node || node->GetFlags().any(RE::NiAVObject::Flag::kHidden);
+		}
+
 		// Same, but passes through the fairy's own body and anything that isn't solid.
 		bool Raycast(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit)
 		{
@@ -330,7 +344,7 @@ namespace sf::drone
 				if (!RaycastOnce(from, a_to, a_hit, &ref, &layer))
 					return false;
 				const bool ownBody = (body && ref == body.get()) || (ref && ref == RE::PlayerCharacter::GetSingleton());
-				if (!ownBody && IsSolid(layer)) {
+				if (!ownBody && IsSolid(layer) && !IsInvisibleBlocker(ref)) {
 					SKSE::log::info("Impact: layer {} ref {:08X} '{}'", static_cast<int>(layer), ref ? ref->GetFormID() : 0u,
 						ref && ref->GetBaseObject() ? ref->GetBaseObject()->GetName() : "");
 					return true;
