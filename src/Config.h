@@ -1,5 +1,5 @@
 #pragma once
-// Settings loaded from Data/SKSE/Plugins/SpectralFairy.ini
+// Settings loaded from Data/SKSE/Plugins/SkyrimFPV.ini
 // Header is std-only so it can be shared between Windows-API and CommonLib translation units.
 
 #include "FlightModel.h"
@@ -35,7 +35,7 @@ namespace sf
 		bool allowGamepadFallback{ false };  // true = fly with the Deck's sticks if no radio
 		bool debugInput{ false };
 		bool calibrate{ false };        // run the calibration wizard on the next cast
-		bool calibrated{ false };       // set once SpectralFairy_Calibration.ini exists
+		bool calibrated{ false };       // set once SkyrimFPV_Calibration.ini exists
 
 		AxisMap roll{ 0, false };
 		AxisMap pitch{ 1, true };       // most radios report stick-forward as negative Y
@@ -88,7 +88,7 @@ namespace sf
 	// Loads the INI at the given path. Missing keys keep their defaults.
 	void LoadConfig(const std::string& iniPath);
 
-	// Writes the wizard's result to SpectralFairy_Calibration.ini (never touched by the installer)
+	// Writes the wizard's result to SkyrimFPV_Calibration.ini (never touched by the installer)
 	// and applies it to the live config.
 	void SaveCalibration(const AxisMap& a_roll, const AxisMap& a_pitch, const AxisMap& a_yaw, const AxisMap& a_throttle,
 		const SwitchSource& a_fire, const SwitchSource& a_detonate);

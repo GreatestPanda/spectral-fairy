@@ -19,9 +19,9 @@ namespace sf::encounter
 {
 	namespace
 	{
-		constexpr auto kPluginFile = "SpectralFairy.esp"sv;
-		constexpr RE::FormID kNpcLocalID = 0x802;     // NPC_ SpectralFairySlowBlink
-		constexpr RE::FormID kPlacedLocalID = 0x803;  // GLOB SpectralFairySlowBlinkPlaced
+		constexpr auto kPluginFile = "SkyrimFPV.esp"sv;
+		constexpr RE::FormID kNpcLocalID = 0x802;     // NPC_ SkyrimFPVSlowBlink
+		constexpr RE::FormID kPlacedLocalID = 0x803;  // GLOB SkyrimFPVSlowBlinkPlaced
 		constexpr float kUnitsPerFoot = 21.33f;       // 70 units per meter
 
 		RE::SpellItem* g_spell{ nullptr };
