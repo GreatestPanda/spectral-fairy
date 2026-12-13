@@ -16,6 +16,7 @@ namespace sf::overlay
 		bool firing{ false };
 		int kind{ 0 };               // 0 fire, 1 ice, 2 lightning (title + colour)
 		float health{ -1.0f };       // fairy health 0..1, or < 0 to hide the health bar
+		bool showTimer{ true };      // false = unlimited flight: no time bar
 
 		// Live stick positions for the on-screen gimbals (for people watching).
 		bool showSticks{ true };

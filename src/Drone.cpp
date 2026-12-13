@@ -639,6 +639,7 @@ namespace sf::drone
 				cg.kind = static_cast<int>(g.kind);
 				cg.fraction = 1.0f;
 				cg.secondsLeft = static_cast<float>(cfg.maxFlightSeconds);
+				cg.showTimer = false;
 				cg.showSticks = false;
 				cg.prompt = in.connected ? CalPrompt(g_cal) : "Radio not responding - check the connection";
 				cg.promptProgress = g_cal.step == Calibration::kRest ? std::clamp(g_cal.samples / 90.0f, 0.0f, 1.0f) :
@@ -716,7 +717,7 @@ namespace sf::drone
 				}
 			}
 
-			if (g.flightTime > cfg.maxFlightSeconds) {
+			if (cfg.maxFlightSeconds > 0 && g.flightTime > cfg.maxFlightSeconds) {
 				Notify("Your magicka can no longer hold the fairy");
 				EndFlight(EndAction::kFade);
 				return;
@@ -741,7 +742,7 @@ namespace sf::drone
 					root->GetFlags().set(RE::NiAVObject::Flag::kHidden);
 
 				auto* av = body->AsActorValueOwner();
-				if (g.flightTime < cfg.fairyGraceSeconds) {
+				if (cfg.fairyInvincible || g.flightTime < cfg.fairyGraceSeconds) {
 					// Protected while it gets clear of the caster: undo any damage taken so far.
 					const float missing = g.bodyMaxHealth - av->GetActorValue(RE::ActorValue::kHealth);
 					if (missing > 0.0f)
@@ -749,7 +750,7 @@ namespace sf::drone
 				}
 				const float hp = av->GetActorValue(RE::ActorValue::kHealth);
 				healthFrac = std::clamp(hp / g.bodyMaxHealth, 0.0f, 1.0f);
-				if (g.flightTime >= cfg.fairyGraceSeconds && (body->IsDead() || hp <= 0.0f)) {
+				if (!cfg.fairyInvincible && g.flightTime >= cfg.fairyGraceSeconds && (body->IsDead() || hp <= 0.0f)) {
 					if (g.kind == Kind::kFire) {
 						Notify("The fire fairy bursts as it dies!");
 						Strike(after, velDir);
@@ -763,7 +764,8 @@ namespace sf::drone
 
 			overlay::Gauge gauge{};
 			gauge.visible = true;
-			gauge.health = healthFrac;
+			gauge.health = cfg.fairyInvincible ? -1.0f : healthFrac;
+			gauge.showTimer = cfg.maxFlightSeconds > 0;
 			gauge.showSticks = cfg.showSticks;
 			gauge.roll = static_cast<float>(sticks.roll);
 			gauge.pitch = static_cast<float>(sticks.pitch);
@@ -842,8 +844,10 @@ namespace sf::drone
 					actor->EnableAI(false);  // we fly it; others still see, chase and attack it
 					if (auto faction = RE::TESForm::LookupByID<RE::TESFaction>(kPlayerFaction))
 						actor->AddToFaction(faction, 0);
-					actor->AsActorValueOwner()->SetBaseActorValue(RE::ActorValue::kHealth, static_cast<float>(cfg.fairyHealth));
-					g.bodyMaxHealth = static_cast<float>(std::max(1.0, cfg.fairyHealth));
+					// Invincible: a huge health pool, topped up every frame, so nothing can bring it down.
+					const double maxHp = cfg.fairyInvincible ? 100000.0 : cfg.fairyHealth;
+					actor->AsActorValueOwner()->SetBaseActorValue(RE::ActorValue::kHealth, static_cast<float>(maxHp));
+					g.bodyMaxHealth = static_cast<float>(std::max(1.0, maxHp));
 					g.body = actor->GetHandle();
 					SKSE::log::info("Physical fairy spawned ({:08X})", actor->GetFormID());
 				} else {

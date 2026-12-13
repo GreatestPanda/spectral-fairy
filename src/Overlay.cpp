@@ -83,6 +83,15 @@ namespace sf::overlay
 			const float halfW = W * 0.16f;
 			const float barH = std::max(6.0f, 11.0f * scale);
 
+			const float nameSize = std::max(14.0f, 24.0f * scale);
+			if (!g.showTimer) {
+				// Unlimited flight: just the fairy's name under the compass (and ICE while firing).
+				CenteredText(dl, font, nameSize, cx, cy - nameSize * 0.5f, kText, st.title);
+				if (g.firing)
+					CenteredText(dl, font, std::max(12.0f, 18.0f * scale), cx, cy + nameSize * 0.6f, kFillHi, "ICE");
+				return;
+			}
+
 			float pulse = 1.0f;
 			if (g.secondsLeft < 20.0f)
 				pulse = 0.55f + 0.45f * (0.5f + 0.5f * std::sin(timeSec * 6.0f));
@@ -101,7 +110,6 @@ namespace sf::overlay
 			}
 			BarShape(dl, cx, cy, halfW, barH, kFrame, false, std::max(1.0f, 1.2f * scale));
 
-			const float nameSize = std::max(14.0f, 24.0f * scale);
 			CenteredText(dl, font, nameSize, cx, cy - barH * 0.5f - nameSize - 4.0f * scale, kText, st.title);
 
 			char line[64];

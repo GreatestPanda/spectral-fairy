@@ -207,6 +207,7 @@ namespace sf
 		c.fairyHealth = ReadF(ini, "Fairy", "Health", c.fairyHealth);
 		c.fairyScale = ReadF(ini, "Fairy", "Scale", c.fairyScale);
 		c.fairyGraceSeconds = ReadF(ini, "Fairy", "GraceSeconds", c.fairyGraceSeconds);
+		c.fairyInvincible = ReadB(ini, "Fairy", "Invincible", c.fairyInvincible);
 		c.fairyBody = ReadStr(ini, "Fairy", "Body", c.fairyBody);
 		c.giveSpellOnLoad = ReadB(ini, "Spell", "GiveSpellOnLoad", c.giveSpellOnLoad);
 

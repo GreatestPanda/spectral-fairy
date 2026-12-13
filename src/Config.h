@@ -51,7 +51,7 @@ namespace sf
 		FlightParams flight{};
 
 		// --- Spell behaviour ---
-		double maxFlightSeconds{ 300.0 };
+		double maxFlightSeconds{ 0.0 };  // 0 = unlimited
 		double maxRangeMeters{ 0.0 };   // 0 = unlimited
 		double collisionGraceSeconds{ 0.35 };
 		double launchHeightMeters{ 2.2 };
@@ -67,6 +67,7 @@ namespace sf
 		double fairyHealth{ 30.0 };                          // fragile
 		double fairyScale{ 0.25 };
 		double fairyGraceSeconds{ 5.0 };                     // can't be hurt right after summoning
+		bool fairyInvincible{ true };                        // only contact ends a flight
 		std::string fairyBody{ "Skyrim.esm|0x023AA6" };      // summoned Flame Atronach
 		bool giveSpellOnLoad{ true };   // testing: spell given directly (SlowBlink disabled)
 

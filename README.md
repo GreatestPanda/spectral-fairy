@@ -9,14 +9,14 @@ Fly a spectral fairy through Skyrim like an FPV drone, with a real **ExpressLRS 
 | **Ice Fairy** | Fires **Ice Spike** projectiles from your radio's SD switch, free and unlimited. |
 | **Lightning Fairy** | Teleports you to wherever it strikes, or to the fairy itself on your detonate switch. |
 
-- All three are Conjuration spells, **free to cast**, with flights of up to **300 seconds** and no range limit.
+- All three are Conjuration spells, **free to cast**, with **unlimited** flight time and range.
 - **Acro flight model:** Betaflight rates (copy yours from Betaflight or Uncrashed), thrust, drag,
   motor lag and camera uptilt.
 - **The fairy has a body** the world reacts to. Enemies shoot or chase it, creatures that can't reach
-  it just stare, and wildlife responds. Whatever its ice spikes hit turns on the fairy. It's fragile
-  (30 health) but can't be hurt for its first 5 seconds. You never see it yourself.
-- **HUD in Skyrim's style:** a flight-time gauge under the compass (coloured per spell), a health
-  bar, and live **stick gimbals** so people watching can see your inputs.
+  it just stare, and wildlife responds. Whatever its ice spikes hit turns on the fairy. It's
+  **invincible**: only contact ends a flight. You never see it yourself.
+- **HUD in Skyrim's style:** the fairy's name under the compass (coloured per spell) and live
+  **stick gimbals** so people watching can see your inputs.
 - **Calibration wizard:** maps any radio on your first cast, with no config editing.
 - Triggers on **contact only**: terrain, buildings, trees, props, water or a creature's body.
 
@@ -134,7 +134,7 @@ To redo it, set `Calibrate = 1` in `SpectralFairy.ini`.
 | SD switch | Ice Fairy: fire ice spikes |
 | Detonate switch | Fire Fairy: explode now · Lightning Fairy: teleport to the fairy now |
 
-A flight ends on contact, when the fairy is killed, when the 300 s run out, or on detonate.
+A flight ends on contact or on your detonate switch.
 Your body stays where you cast, so cast from somewhere safe.
 
 ---
@@ -149,13 +149,13 @@ Your body stays where you cast, so cast from somewhere safe.
 | `[Input]` | `DebugInput` | 0 | 1 = show raw axis values on screen |
 | `[Rates]` | `RollRcRate` … `YawExpo` | 1.0 / 0.70 / 0.0 | Betaflight rates |
 | `[Quad]` | `MaxThrustN`, `MassKg`, `Drag*`, `CameraUptiltDeg` | 5" freestyle | Flight feel |
-| `[Spell]` | `MaxFlightSeconds` | 300 | Flight time |
+| `[Spell]` | `MaxFlightSeconds` | 0 | 0 = unlimited (set a number for a timed flight with a gauge) |
 | `[Spell]` | `MaxRangeMeters` | 0 | 0 = unlimited |
 | `[Spell]` | `ExplosionDamage` | 500 | Fire Fairy blast |
 | `[Spell]` | `FireRate` | 4 | Ice spikes per second |
 | `[Spell]` | `GiveSpellOnLoad` | 1 | Add the spells when a save loads |
 | `[Fairy]` | `Physical` | 1 | 0 = no body (camera only) |
-| `[Fairy]` | `Health` / `GraceSeconds` | 30 / 5 | Fragility / spawn protection |
+| `[Fairy]` | `Invincible` | 1 | 0 = fairy can be killed (`Health`, `GraceSeconds` apply, red bar shown) |
 | `[Camera]` | `ShowSticks` | 1 | Stick gimbals on screen |
 
 ---
