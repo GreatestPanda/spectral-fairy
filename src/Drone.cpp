@@ -290,28 +290,61 @@ namespace sf::drone
 		}
 
 		// Havok ray cast between two points in game units. Returns the hit point.
-		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef);
+		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef,
+			RE::COL_LAYER* a_layer);
 
-		// Same, but passes through the fairy's own body.
+		// Things the fairy can actually crash into: solid, visible world geometry and bodies.
+		// Trigger zones, invisible walls, critter/effect volumes and helper boxes are flown through.
+		bool IsSolid(RE::COL_LAYER a_layer)
+		{
+			using L = RE::COL_LAYER;
+			switch (a_layer) {
+			case L::kStatic:
+			case L::kAnimStatic:
+			case L::kTransparent:
+			case L::kClutter:
+			case L::kTrees:
+			case L::kProps:
+			case L::kWater:
+			case L::kTerrain:
+			case L::kGround:
+			case L::kDebrisLarge:
+			case L::kBiped:
+			case L::kBipedNoCC:
+			case L::kCharController:
+			case L::kDeadBip:
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		// Same, but passes through the fairy's own body and anything that isn't solid.
 		bool Raycast(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit)
 		{
 			auto body = g.body.get();
 			RE::NiPoint3 from = a_from;
-			for (int i = 0; i < 3; ++i) {
+			for (int i = 0; i < 6; ++i) {
 				RE::TESObjectREFR* ref = nullptr;
-				if (!RaycastOnce(from, a_to, a_hit, &ref))
+				RE::COL_LAYER layer = RE::COL_LAYER::kUnidentified;
+				if (!RaycastOnce(from, a_to, a_hit, &ref, &layer))
 					return false;
-				if (!body || ref != body.get())
+				const bool ownBody = body && ref == body.get();
+				if (!ownBody && IsSolid(layer)) {
+					SKSE::log::info("Impact: layer {} ref {:08X} '{}'", static_cast<int>(layer), ref ? ref->GetFormID() : 0u,
+						ref && ref->GetBaseObject() ? ref->GetBaseObject()->GetName() : "");
 					return true;
+				}
 				RE::NiPoint3 dir = a_to - from;
 				if (dir.Unitize() < 1.0f)
 					return false;
-				from = a_hit + dir * 25.0f;  // step past our own capsule and look again
+				from = a_hit + dir * (ownBody ? 25.0f : 5.0f);  // step past it and look again
 			}
 			return false;
 		}
 
-		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef)
+		bool RaycastOnce(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, RE::NiPoint3& a_hit, RE::TESObjectREFR** a_hitRef,
+			RE::COL_LAYER* a_layer)
 		{
 			auto player = RE::PlayerCharacter::GetSingleton();
 			auto cell = player ? player->GetParentCell() : nullptr;
@@ -332,8 +365,12 @@ namespace sf::drone
 
 			const float f = std::clamp(pick.rayOutput.hitFraction, 0.0f, 1.0f);
 			a_hit = a_from + (a_to - a_from) * f;
-			if (a_hitRef && pick.rayOutput.rootCollidable)
-				*a_hitRef = RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable);
+			if (pick.rayOutput.rootCollidable) {
+				if (a_hitRef)
+					*a_hitRef = RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable);
+				if (a_layer)
+					*a_layer = pick.rayOutput.rootCollidable->GetCollisionLayer();
+			}
 			return true;
 		}
 
@@ -358,6 +395,7 @@ namespace sf::drone
 				const float dx = a_drone.x - pos.x, dy = a_drone.y - pos.y, dz = a_drone.z - pos.z;
 				if (dz >= -kFairyRadius && dz <= height + kFairyRadius &&
 					std::sqrt(dx * dx + dy * dy) <= halfW + kFairyRadius) {
+					SKSE::log::info("Impact: touched {:08X} '{}'", actor->GetFormID(), actor->GetName());
 					a_contact = a_drone;
 					return true;
 				}
