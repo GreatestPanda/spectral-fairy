@@ -518,6 +518,34 @@ namespace sf::drone
 			}
 		}
 
+		// The engine's real "move to" (what the console's moveto uses): hands the reference over to the
+		// right cell so the world, and its collision, load around it. TESObjectREFR::MoveTo_Impl.
+		void MoveToProper(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos)
+		{
+			using func_t = void (*)(RE::TESObjectREFR*, const RE::ObjectRefHandle&, RE::TESObjectCELL*, RE::TESWorldSpace*,
+				const RE::NiPoint3&, const RE::NiPoint3&);
+			static REL::Relocation<func_t> func{ RELOCATION_ID(56227, 56626) };
+			auto tes = RE::TES::GetSingleton();
+			RE::TESObjectCELL* cell = tes ? tes->GetCell(a_pos) : nullptr;
+			if (!cell)
+				cell = a_ref->GetParentCell();
+			func(a_ref, RE::ObjectRefHandle(), cell, a_ref->GetWorldspace(), a_pos, a_ref->data.angle);
+		}
+
+		// True when an exterior position lies in a different cell than the one the reference is in.
+		bool LeftCell(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos)
+		{
+			auto cell = a_ref->GetParentCell();
+			if (!cell || !cell->IsExteriorCell())
+				return false;
+			auto c = cell->GetCoordinates();
+			if (!c)
+				return false;
+			const int cx = static_cast<int>(std::floor(a_pos.x / 4096.0f));
+			const int cy = static_cast<int>(std::floor(a_pos.y / 4096.0f));
+			return c->cellX != cx || c->cellY != cy;
+		}
+
 		// Lightning Fairy: the player IS the fairy. Move the (hidden) character with it every frame so
 		// the world loads around it, keep them unhurt, and never let it count as a fall.
 		void CarryPlayer(const RE::NiPoint3& a_at)
@@ -525,7 +553,15 @@ namespace sf::drone
 			auto player = RE::PlayerCharacter::GetSingleton();
 			if (!player)
 				return;
-			player->SetPosition(RE::NiPoint3{ a_at.x, a_at.y, a_at.z - 64.0f }, true);
+			const RE::NiPoint3 pos{ a_at.x, a_at.y, a_at.z - 64.0f };
+			static auto lastHandover = clock::now();
+			if (LeftCell(player, pos) && clock::now() - lastHandover > std::chrono::milliseconds(300)) {
+				lastHandover = clock::now();
+				MoveToProper(player, pos);  // crossing into a new cell: let the game load around us
+				SKSE::log::info("Lightning: handed player over to cell at ({:.0f}, {:.0f})", pos.x, pos.y);
+			} else {
+				player->SetPosition(pos, true);
+			}
 			SetPlayerHidden(true);
 			ClearFall();
 			auto* av = player->AsActorValueOwner();
@@ -544,7 +580,7 @@ namespace sf::drone
 				a_dir = { 0.0f, 0.0f, -1.0f };
 			RE::NiPoint3 dest = a_at - a_dir * 50.0f;  // step back out of the wall / ground
 			dest.z += 20.0f;
-			player->SetPosition(dest, true);  // move the character controller too
+			MoveToProper(player, dest);  // proper cell handover, so landing somewhere new is safe
 			SKSE::log::info("Lightning Fairy teleport to ({:.0f}, {:.0f}, {:.0f})", dest.x, dest.y, dest.z);
 		}
 
@@ -767,6 +803,17 @@ namespace sf::drone
 				if (g.kind != Kind::kIce)  // ice fairy has no detonate action
 					Strike(after, velDir.Length() > 0.5f ? velDir : ToGame(fwd));
 				return;
+			}
+
+			// Backup ground check from the terrain heightmap: catches the ground even where its
+			// collision hasn't streamed in yet.
+			if (g.flightTime > cfg.collisionGraceSeconds) {
+				float land = 0.0f;
+				if (auto tes = RE::TES::GetSingleton(); tes && tes->GetLandHeight(after, land) && after.z < land) {
+					SKSE::log::info("Impact: terrain heightmap at ({:.0f}, {:.0f}, {:.0f})", after.x, after.y, land);
+					Strike(RE::NiPoint3{ after.x, after.y, land }, velDir);
+					return;
+				}
 			}
 
 			if (g.flightTime > cfg.collisionGraceSeconds) {
